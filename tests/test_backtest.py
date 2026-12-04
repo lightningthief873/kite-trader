@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal as D
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -22,6 +23,7 @@ from kite_trader.backtest.engine import (
     DayResult,
     TradeRecord,
     apply_overrides,
+    stop_first_order,
     tick_path,
 )
 from kite_trader.backtest.report import (
@@ -155,6 +157,60 @@ def test_tick_path_order() -> None:
     assert [p for _, p in tick_path(up)] == [D("100"), D("99"), D("102"), D("101")]
     down = _c(TEST_DAY, 0, "100", "102", "99", "99.5", 1)
     assert [p for _, p in tick_path(down)] == [D("100"), D("102"), D("99"), D("99.5")]
+
+
+def test_tick_path_forced_order_and_stop_first_rule() -> None:
+    down = _c(TEST_DAY, 0, "100", "102", "99", "99.5", 1)
+    assert [p for _, p in tick_path(down, low_first=True)] == [
+        D("100"),
+        D("99"),
+        D("102"),
+        D("99.5"),
+    ]
+    long_trade = SimpleNamespace(
+        open_qty=5, stop_price=D("99.5"), target_price=D("101.5"), partial_target_price=None
+    )
+    short_trade = SimpleNamespace(
+        open_qty=-5, stop_price=D("101.5"), target_price=D("99.5"), partial_target_price=None
+    )
+    assert stop_first_order(down, [long_trade]) is True  # long: stop below -> low first
+    assert stop_first_order(down, [short_trade]) is False  # short: stop above -> high first
+    flat = SimpleNamespace(**{**vars(long_trade), "open_qty": 0})
+    assert stop_first_order(down, [flat]) is None  # entry not filled yet: not covered
+    far = SimpleNamespace(**{**vars(long_trade), "target_price": D("103")})
+    assert stop_first_order(down, [far]) is None  # only the stop is in range: no ambiguity
+    partial = SimpleNamespace(**{**vars(far), "partial_target_price": D("101")})
+    assert stop_first_order(down, [partial]) is True  # a partial target counts too
+
+
+def ambiguous_day(day: date) -> list[Candle]:
+    """ORB long fills at 09:31 (~503.30, SL 500, target 507.50). The 09:32 candle is a DOWN
+    candle spanning 499.50..509: it holds both the stop and the target."""
+    out = orb_day(day)[:16]
+    out.append(_c(day, 16, "503", "503.4", "502.9", "503.2", 3_000))
+    out.append(_c(day, 17, "504", "509", "499.5", "500", 3_000))
+    out += [_c(day, i, "500", "500.2", "499.9", "500", 3_000) for i in range(18, 375)]
+    return out
+
+
+@pytest.mark.parametrize(("pessimistic", "reason"), [(True, "stop-loss"), (False, "target")])
+def test_pessimistic_intrabar(
+    settings: Settings, tmp_path: Path, pessimistic: bool, reason: str
+) -> None:
+    s = settings.model_copy(
+        update={
+            "backtest": settings.backtest.model_copy(update={"pessimistic_intrabar": pessimistic})
+        }
+    )
+    store, days = build_store(tmp_path / "history", s, {TEST_DAY: ambiguous_day(TEST_DAY)})
+    r = BacktestRunner(s, store, out_dir=tmp_path / "out")
+    r.load(days[0], days[-1])
+    (day,) = r.run([TEST_DAY], names=["orb"]).days
+    (t,) = day.trades
+    assert t.exit_reason == reason
+    assert (t.gross < 0) if pessimistic else (t.gross > 0)
+    # Down candle: the default path (O-H-L-C) would reach the target first, so it flipped.
+    assert day.pessimistic_bars == (1 if pessimistic else 0)
 
 
 def test_orb_day_replays_through_live_engine(runner: BacktestRunner) -> None:

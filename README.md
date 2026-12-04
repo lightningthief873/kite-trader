@@ -7,7 +7,8 @@ for the trading rules. Runs in **PAPER** mode unless `mode: LIVE` is set in
 ## One-time setup (Windows)
 
 ```powershell
-cd C:\Projects\mithil\kite-trader
+git clone https://github.com/lightningthief873/kite-trader.git
+cd kite-trader                    # all commands below run from the project folder
 py -3.12 -m venv .venv            # or py -3.14 if 3.12 is not installed
 .venv\Scripts\python -m pip install -r requirements.txt
 copy .env.example .env            # then put your API key and secret in .env
@@ -22,7 +23,7 @@ Kite access tokens expire at **06:00 IST every day**, so log in once each tradin
 morning **after 06:00** and before 09:15:
 
 ```powershell
-cd C:\Projects\mithil\kite-trader
+cd path\to\kite-trader
 .venv\Scripts\python scripts\login.py
 ```
 
@@ -52,7 +53,7 @@ Troubleshooting:
   or the token was generated before 06:00. Run `scripts\login.py --force`.
 
 Optional: create a Windows Task Scheduler task at 08:30 on weekdays that runs
-`C:\Projects\mithil\kite-trader\.venv\Scripts\python.exe scripts\login.py` with
+`<project folder>\.venv\Scripts\python.exe scripts\login.py` with
 "Start in" set to the project folder. It only opens the login page for you; you
 still type your credentials.
 

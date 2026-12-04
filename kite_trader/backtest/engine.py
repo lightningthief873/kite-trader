@@ -11,8 +11,10 @@ Per trading day D:
    minute end + 2 s: no look-ahead. Orders placed then fill on later ticks.
 
 Known approximations (state them when reading results):
-* Intra-minute path is assumed; if stop and target are both inside one candle, the
-  path decides which fills first.
+* Intra-minute path is assumed. With ``backtest.pessimistic_intrabar`` (default true),
+  a candle whose range holds both the stop and a target of an OPEN position is replayed
+  with the stop's extreme first, so the stop fills. Off, the candle colour decides.
+  Not covered: the candle in which the entry itself fills (the position opens mid-bar).
 * History has no bid/ask: spread = ``backtest.assumed_spread_ticks`` ticks.
 * The universe is today's NIFTY 100 list applied to the past (survivorship bias).
 """
@@ -25,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from kite_trader.backtest.data_loader import DayIndex, HistoryStore
 from kite_trader.broker.base import Broker, OrderCallback, TickCallback
@@ -87,6 +89,7 @@ class DayResult:
     watch: dict[str, list[str]] = field(default_factory=dict)
     halt_reason: str = ""
     note: str = ""
+    pessimistic_bars: int = 0  # candles whose path was flipped so the stop fills first
 
 
 @dataclass(slots=True)
@@ -200,11 +203,42 @@ def backtest_settings(settings: Settings, out_dir: Path) -> Settings:
     )
 
 
-def tick_path(c: Candle) -> list[tuple[int, Decimal]]:
-    """(second, price) points inside the candle's minute."""
-    if c.close >= c.open:
+def tick_path(c: Candle, low_first: bool | None = None) -> list[tuple[int, Decimal]]:
+    """(second, price) points inside the candle's minute. ``low_first`` forces the order of
+    the two extremes; None = implied by the candle (up: O-L-H-C, down: O-H-L-C)."""
+    if low_first is None:
+        low_first = c.close >= c.open
+    if low_first:
         return [(0, c.open), (20, c.low), (40, c.high), (59, c.close)]
     return [(0, c.open), (20, c.high), (40, c.low), (59, c.close)]
+
+
+class Bracket(Protocol):
+    """What the intrabar rule needs from a trade (``execution.trade.Trade`` fits)."""
+
+    @property
+    def open_qty(self) -> int: ...
+    @property
+    def stop_price(self) -> Decimal: ...
+    @property
+    def target_price(self) -> Decimal: ...
+    @property
+    def partial_target_price(self) -> Decimal | None: ...
+
+
+def stop_first_order(c: Candle, trades: Iterable[Bracket]) -> bool | None:
+    """Pessimistic intrabar rule: if the candle's range holds both the stop and a profit
+    target (final or partial) of an open position, visit the stop's side first.
+    Returns ``low_first`` for ``tick_path``, or None when no open trade is ambiguous."""
+    for t in trades:
+        if t.open_qty == 0:
+            continue
+        targets = [t.target_price]
+        if t.partial_target_price is not None:
+            targets.append(t.partial_target_price)
+        if c.low <= t.stop_price <= c.high and any(c.low <= p <= c.high for p in targets):
+            return t.stop_price < t.target_price  # long: stop below -> low first
+    return None
 
 
 class BacktestRunner:
@@ -330,9 +364,10 @@ class BacktestRunner:
                 keep = {s for st in engine.strategies for s in st.watch}
                 keep |= {t.symbol for t in engine.om.trades.values() if t.is_active}
                 batch = [(i, c) for i, c in batch if i.tradingsymbol in keep]
+            paths = self._paths(batch, engine, result, settings.backtest.pessimistic_intrabar)
             for sec_idx in range(4):
                 for inst, c in batch:
-                    sec, price = tick_path(c)[sec_idx]
+                    sec, price = paths[inst.instrument_token][sec_idx]
                     tok = inst.instrument_token
                     day_open.setdefault(tok, c.open)
                     if sec_idx == 3:
@@ -385,6 +420,25 @@ class BacktestRunner:
         paper.close()
         engine.journal.close()
         return result
+
+    @staticmethod
+    def _paths(
+        batch: Sequence[tuple[Instrument, Candle]],
+        engine: Engine,
+        result: DayResult,
+        pessimistic: bool,
+    ) -> dict[int, list[tuple[int, Decimal]]]:
+        """Tick path per instrument for this minute (stop first when ambiguous)."""
+        paths: dict[int, list[tuple[int, Decimal]]] = {}
+        for inst, c in batch:
+            low_first: bool | None = None
+            if pessimistic:
+                mine = [t for t in engine.om.trades.values() if t.symbol == inst.tradingsymbol]
+                low_first = stop_first_order(c, mine)
+                if low_first is not None and low_first != (c.close >= c.open):
+                    result.pessimistic_bars += 1  # the default path would have hit the target
+            paths[inst.instrument_token] = tick_path(c, low_first)
+        return paths
 
     def _candles_by_minute(
         self, universe: Universe, day: date, start: time, end: time

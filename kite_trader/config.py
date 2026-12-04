@@ -216,6 +216,7 @@ class BacktestSettings(_Model):
     default_days: int = Field(default=60, ge=1)
     warmup_days: int = Field(default=30, ge=20)
     assumed_spread_ticks: int = Field(default=1, ge=0)
+    pessimistic_intrabar: bool = True  # stop and target in one candle -> stop fills first
     output_dir: Path = Path("journal/backtests")
     in_sample_days: int = Field(default=40, ge=1)
     out_of_sample_days: int = Field(default=20, ge=1)

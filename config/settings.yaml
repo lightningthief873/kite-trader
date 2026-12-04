@@ -36,7 +36,7 @@ charges:
   brokerage_pct: 0.03              # per executed order
   brokerage_cap_per_order: 20      # Rs; brokerage = min(pct, cap)
   stt_sell_pct: 0.025              # sell side only
-  exchange_txn_pct: 0.00307        # NSE, on turnover
+  exchange_txn_pct: 0.00322        # NSE, on turnover
   sebi_per_crore: 10               # Rs 10 per crore of turnover
   gst_pct: 18                      # on brokerage + SEBI + exchange txn
   stamp_buy_pct: 0.003             # buy side only
@@ -117,6 +117,7 @@ backtest:
   default_days: 60                 # trading days to test by default
   warmup_days: 30                  # extra trading days before the start (ATR, averages)
   assumed_spread_ticks: 1          # history has no bid/ask: assume this spread
+  pessimistic_intrabar: true       # candle holds both stop and target -> stop fills first
   output_dir: journal/backtests
   in_sample_days: 40               # walk-forward split
   out_of_sample_days: 20

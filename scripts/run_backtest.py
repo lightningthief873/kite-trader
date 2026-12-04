@@ -181,6 +181,9 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911, PLR0915 - line
         f"strategies {', '.join(names)}\n"
     )
     print(format_summary(metrics, target))
+    if settings.backtest.pessimistic_intrabar:
+        flipped = sum(d.pessimistic_bars for d in result.days)
+        print(f"Pessimistic intrabar: {flipped} candles held both stop and target; stop filled")
     print(f"\nFiles: {', '.join(str(x) for x in [*paths, png])}")
     return 0
 
