@@ -1,0 +1,7 @@
+# NSE capital-market trading holidays 2027 - INCOMPLETE / PROVISIONAL.
+# Replace with the official list from NSE (nseindia.com -> Resources -> Exchange
+# Communication -> Holidays) as soon as it is published. Festival dates (Holi, Diwali,
+# Eid, etc.) move every year and are deliberately NOT guessed here. Only fixed-date
+# national holidays that fall on a weekday in 2027 are listed.
+date,description
+2027-01-26,Republic Day (provisional)

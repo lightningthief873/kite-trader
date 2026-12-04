@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets and runtime state - never commit
+.env
+.tokens/
+logs/
+journal/
+
+# Market-data caches (instrument dump, daily stats)
+data/cache/
+
+# Downloaded history for backtests (large)
+data/history/
+
+# Local editor / agent settings
+.claude/settings.local.json
+.vscode/

@@ -1,0 +1,42 @@
+[project]
+name = "kite-trader"
+version = "0.1.0"
+description = "Personal intraday equity trading system for Zerodha Kite Connect"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "BLE", "C4", "SIM", "RUF", "DTZ", "PL", "S"]
+ignore = [
+    "PLR0913",  # broker methods legitimately take many keyword args
+    "PLR2004",  # magic values are fine in tests and tick maths
+    "S101",     # assert is used in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "PLR0915", "DTZ001", "N817", "PLR0917"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["kiteconnect", "kiteconnect.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Tests assert a trade's state, act, then assert the new state; mypy keeps the first
+# narrowing and flags the second as unreachable. Package code stays fully strict.
+module = ["tests.*"]
+warn_unreachable = false
+disable_error_code = ["comparison-overlap"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

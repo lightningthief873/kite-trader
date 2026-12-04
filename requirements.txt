@@ -1,0 +1,18 @@
+# Runtime
+kiteconnect>=5.2.2
+pandas>=2.2
+numpy>=2.0
+pyyaml>=6.0
+python-dotenv>=1.0
+pydantic>=2.7
+tzdata>=2024.1        # Windows has no system tz database; zoneinfo needs this
+pyarrow>=15.0         # Parquet history cache for backtests
+matplotlib>=3.8       # backtest equity curve PNG
+
+# Dev / quality
+pytest>=8.0
+ruff>=0.6
+mypy>=1.10
+types-PyYAML
+types-requests
+pandas-stubs

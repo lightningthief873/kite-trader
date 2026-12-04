@@ -1,0 +1,19 @@
+# Walk-forward parameter grid. Every list is a set of values to try; each strategy is
+# optimised on its own over the in-sample days, then judged on the out-of-sample days.
+# Keep grids SMALL: every extra value multiplies run time and the chance of overfitting.
+#   .venv\Scripts\python scripts\run_backtest.py --walk-forward config\backtest_grid.example.yaml
+orb:
+  params:
+    target_r: [1.5, 2.0]
+    stop_mode: [tightest, opposite]
+  scanner:
+    min_relative_volume: [1.5, 2.0]
+vwap_reversion:
+  params:
+    target_r_cap: [1.0, 1.2]
+    time_stop_minutes: [15, 20]
+gap:
+  params:
+    go_target_r: [1.5, 2.0]
+  scanner:
+    min_gap_pct: [0.8, 1.2]

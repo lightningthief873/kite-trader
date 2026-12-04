@@ -1,0 +1,170 @@
+# kite-trader settings. Secrets (API key/secret) go in .env, never here.
+# Money values are parsed as exact Decimals. Quote all times ("09:15") -
+# unquoted YAML reads 10:15 as the base-60 integer 615.
+
+mode: PAPER                  # PAPER | LIVE. LIVE also requires the --live CLI flag.
+
+capital: 10000
+daily_net_target: 60         # Rs NET after all charges; stop new entries once reached
+daily_max_loss: 45           # Rs; on breach cancel all orders, exit all, stop
+report_day_target: 20        # Rs; backtest/weekly-review hit rate = % of days with net >= this
+                             # (separate from daily_net_target, which stops new entries)
+max_positions: 6
+max_symbols_per_strategy: 3  # per strategy per day (3 to 4 allowed)
+risk_per_trade_rupees: 15    # position size = risk / stop distance, never margin-driven
+mis_leverage: 5              # notional cap per position = capital x 5 / max_positions
+
+session:                     # Asia/Kolkata
+  pre_open: "09:00"
+  market_open: "09:15"       # scanner starts
+  scanner_end: "09:30"
+  entry_start: "09:30"
+  entry_end: "10:15"         # no new entries after this
+  square_off: "10:30"        # ALL positions flat by this time
+  market_close: "15:30"
+
+# NSE trading holidays: loaded from these CSVs (edit them each year), plus any dates
+# listed under market_holidays here.
+holiday_files:
+  - data/static/nse_holidays_2026.csv
+  - data/static/nse_holidays_2027.csv
+market_holidays: []
+
+# Zerodha equity intraday charges, in PERCENT unless named otherwise.
+# Verify against https://zerodha.com/charges before going LIVE.
+charges:
+  brokerage_pct: 0.03              # per executed order
+  brokerage_cap_per_order: 20      # Rs; brokerage = min(pct, cap)
+  stt_sell_pct: 0.025              # sell side only
+  exchange_txn_pct: 0.00307        # NSE, on turnover
+  sebi_per_crore: 10               # Rs 10 per crore of turnover
+  gst_pct: 18                      # on brokerage + SEBI + exchange txn
+  stamp_buy_pct: 0.003             # buy side only
+
+broker:
+  exchange: NSE
+  request_timeout_s: 7
+  market_protection: -1            # -1 = Kite automatic protection, or 1-100 (%)
+  exit_limit_buffer_pct: 0.3       # marketable-LIMIT buffer used by exit_all_positions
+  ticker_mode: full                # ltp | quote | full (full = depth, needed for spread filter)
+  rate_limits:                     # requests per second, one token bucket each
+    orders_per_sec: 3              # hard-capped at 3 (SEBI limit is 10)
+    quote_per_sec: 1
+    historical_per_sec: 3
+    other_per_sec: 5
+  retry:                           # network errors only; never on order rejections
+    max_attempts: 3
+    base_delay_s: 0.5
+    max_delay_s: 4.0
+
+paper:
+  slippage_pct: 0.05               # applied adversely to SL and MARKET fills
+  leverage: 5                      # only used to report simulated margin
+  db_path: journal/paper.db
+  marketable_limit_slippage: false # true: marketable LIMIT fills also pay slippage
+  limit_trade_through_ticks: 0     # resting LIMIT fills only once price trades this many ticks through
+
+auth:
+  redirect_url: "http://127.0.0.1:5000/callback"   # must match the Kite developer console
+  tokens_dir: .tokens
+  login_timeout_s: 300
+
+logging:
+  dir: logs
+  level: INFO
+
+universe:
+  constituents_csv: data/static/nifty100.csv   # replace with the official NSE list when it changes
+  exclude_symbols: []          # e.g. stocks Zerodha has made non-MIS; check its MIS margin sheet
+  min_price: 50                # Rs; sizing must work with Rs 10k capital
+  max_price: 5000
+  min_avg_traded_value_cr: 50  # 20-day average daily traded value, Rs crore
+
+data:
+  cache_dir: data/cache
+  lookback_days: 20            # trading days for average volume / traded value
+  atr_period: 14               # daily ATR
+  daily_history_calendar_days: 60
+  intraday_history_calendar_days: 35
+  keep_cache_days: 5
+
+scan:
+  subscribe_at: "09:14"        # subscribe the universe to the ticker
+  max_spread_pct: 0.05         # skip symbols whose bid-ask spread is wider at scan time
+  min_reward_cost_ratio: 3     # expected move (Rs, planned qty) must be >= 3x round-trip cost
+  finalize_delay_s: 2          # wait after 09:30 for the last 09:29 ticks before scanning
+  output_dir: journal/scans
+  extra_modules: []            # dotted module paths with extra scanners (plugins)
+
+risk:
+  min_net_edge_multiple: 2     # skip if (target profit - charges) < 2x charges
+  ws_disconnect_kill_s: 30     # kill switch if the ticker is down this long with open positions
+  max_consecutive_rejections: 3
+  kill_backstop_s: 15          # after a kill, broker-level exit_all if positions remain
+
+execution:
+  preflight_at: "09:10"        # token + margin check
+  cancel_entries_at: "10:25"   # cancel unfilled entries
+  entry_limit_buffer_pct: 0.1  # breakout entries: marketable LIMIT this far through the trigger
+  sl_limit_buffer_pct: 0.3     # SL order limit price = trigger -/+ this
+  poll_interval_s: 5           # order-book poll (fallback to websocket order updates)
+  eod_wait_s: 120              # after 10:30, wait this long for exits to confirm
+  journal_db: journal/trades.db
+  report_dir: journal/reports
+
+backtest:
+  history_dir: data/history        # 1-minute + daily candles, Parquet, resumable
+  default_days: 60                 # trading days to test by default
+  warmup_days: 30                  # extra trading days before the start (ATR, averages)
+  assumed_spread_ticks: 1          # history has no bid/ask: assume this spread
+  output_dir: journal/backtests
+  in_sample_days: 40               # walk-forward split
+  out_of_sample_days: 20
+  min_trades_in_sample: 10         # a grid point needs this many trades to be chosen
+  # Fill realism (overrides paper.* during backtests): pay slippage on marketable entries
+  # and require price to trade 1 tick through a resting LIMIT before it fills.
+  marketable_limit_slippage: true
+  limit_trade_through_ticks: 1
+
+# One block per strategy. `scanner:` holds that scanner's thresholds; `params:` is for
+# the trading logic (not written yet). max_symbols_per_day is also the scanner's top-N.
+strategies:
+  orb:
+    enabled: true
+    max_symbols_per_day: 4
+    scanner:
+      min_range_pct: 0.4          # opening range width, % of price
+      max_range_pct: 1.5
+      min_relative_volume: 1.5    # first-15-min volume vs 20-day avg first-15-min volume
+      min_atr_pct: 1.5            # daily ATR(14) as % of price
+      target_range_multiple: 1.0  # expected move = range width x this
+    params:
+      entry_buffer_pct: 0.05      # 1-min close must clear OR high/low by this much
+      stop_mode: tightest         # opposite | mid | tightest (lower risk of the two)
+      max_stop_atr5: 1.0          # SL never wider than this x 5-min ATR
+      target_r: 1.5
+      breakeven_after_r: 1.0      # move SL to breakeven + costs after this much profit
+  vwap_reversion:
+    enabled: true
+    max_symbols_per_day: 4
+    scanner:
+      band_std: 2.0               # VWAP +/- this many std
+      max_gap_pct: 3.0            # skip if the stretch comes from a bigger gap (news)
+      min_wick_ratio: 0.5         # rejection wick >= this fraction of the candle range
+    params:
+      stop_atr5_multiple: 0.2     # SL = stretch extreme -/+ this x 5-min ATR (scanner uses it too)
+      target_r_cap: 1.2           # target = VWAP or this R, whichever is closer
+      time_stop_minutes: 20       # exit if target not reached in this long
+      entry_valid_minutes: 5      # unfilled LIMIT entry is cancelled after this
+  gap:
+    enabled: true
+    max_symbols_per_day: 4
+    scanner:
+      min_gap_pct: 0.8
+      max_gap_pct: 3.0
+      go_target_gap_multiple: 1.0 # GO expected move = gap size x this
+    params:
+      go_entry_buffer_pct: 0.0    # GO: 1-min close beyond first-15 high/low by this much
+      go_target_r: 1.5
+      fill_partial_fraction: 0.5  # FILL: book this fraction at 50% of the gap
+      fill_stop_buffer_pct: 0.05  # FILL: SL this far beyond the day's extreme
