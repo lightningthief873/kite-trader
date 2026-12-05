@@ -1,0 +1,93 @@
+# Event study setups: scripts/run_event_study.py reads this file.
+# Measures raw signal quality only: forward returns, MFE/MAE, no sizing, no stops.
+# Quote all times ("09:30"): unquoted YAML reads 10:15 as the base-60 integer 615.
+
+cost_hurdle_pct: 0.15          # % of entry: round-trip charges + slippage
+horizons: [5, 15, 30, 60]      # minutes after entry
+excursion_minutes: 60          # MFE / MAE window
+history_years: 2               # the CLI downloads (resumably) this much 1-min history
+session_open: "09:15"
+opening_range_end: "09:30"     # opening range / first-15-min window ends here
+window:                        # signal candle must start >= start and close <= end
+  start: "09:30"
+  end: "10:15"
+entry_price: close             # close (signal candle close) | next_open (next candle open)
+apply_universe: true           # live universe filters: price band + 20-day traded value
+min_group_events: 30           # groups with fewer events are flagged with *
+nifty:
+  symbol: "NIFTY 50"
+  instrument_token: 256265     # NSE index token; check it in the Kite instrument dump
+  reference: prev_close        # NIFTY at 09:30 vs prev_close | open
+
+# Kinds: orb_breakout | vwap_stretch | gap_go | gap_fill | opening_drive | rs_vwap_pullback
+# (see research/event_study.py).
+# inherit: <strategy> takes defaults from strategies.<strategy> in settings.yaml, so the
+# baselines follow the live config. Keys under params override them.
+# max_per_day: occurrences per symbol per day (1 = first trigger only, like the live code).
+# filters (applied to each trigger before max_per_day):
+#   side: long | short
+#   nifty_0930: up | down              NIFTY at 09:30 vs nifty.reference (the report split)
+#   nifty_open_move: aligned | against trade side vs NIFTY's 09:15 -> 09:30 move
+events:
+  # ---- Baselines: the existing setups as configured in settings.yaml -------------------
+  - name: orb
+    kind: orb_breakout
+    inherit: orb
+    description: ORB with the live scanner filters (range band, relative volume, ATR)
+
+  - name: vwap_stretch
+    kind: vwap_stretch
+    inherit: vwap_reversion
+    description: VWAP band stretch + rejection, fade toward VWAP (every candle in window)
+
+  - name: gap_go
+    kind: gap_go
+    inherit: gap
+    description: Gap-and-go, break of the first-15-min extreme in the gap direction
+
+  - name: gap_fill
+    kind: gap_fill
+    inherit: gap
+    description: Gap-fill reversal after price came back through the open
+
+  # ---- Unfiltered variants: how much do the scanner filters add? -----------------------
+  - name: orb_unfiltered
+    kind: orb_breakout
+    description: Every first OR breakout, no range / volume / ATR filters
+    params:
+      entry_buffer_pct: 0.05
+
+  # ---- New setups ------------------------------------------------------------------------
+  - name: orb_nifty_aligned
+    kind: orb_breakout
+    description: Unfiltered ORB, only in the direction of NIFTY's 09:15-09:30 move
+    params:
+      entry_buffer_pct: 0.05
+    filters:
+      nifty_open_move: aligned
+
+  - name: rs_leader_pullback
+    kind: rs_vwap_pullback
+    description: >-
+      Top 5 by (stock - NIFTY) return at 09:30 with rvol >= 2: first close back above
+      VWAP after touching it. Weakest 5 mirrored short.
+    params:
+      top_n: 5
+      min_relative_volume: 2.0
+      rs_from: prev_close        # returns at 09:30 from prev close (includes the gap) | open
+
+  - name: opening_drive
+    kind: opening_drive
+    description: First 15 min close in top 20% of range, rvol >= 2, then a close above the 09:30 high
+    params:
+      min_close_position: 0.8
+      min_relative_volume: 2.0
+      direction: long
+
+  - name: gap_fill_long_nifty_down
+    kind: gap_fill
+    inherit: gap
+    description: Gap-down fill longs only, on days NIFTY is down at 09:30
+    filters:
+      side: long
+      nifty_0930: down

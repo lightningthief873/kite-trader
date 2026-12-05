@@ -11,9 +11,11 @@ from types import SimpleNamespace
 import pytest
 
 from kite_trader.backtest.data_loader import (
+    MAX_DAYS_PER_REQUEST,
     DayIndex,
     HistoryDownloader,
     HistoryStore,
+    date_chunks,
     months,
     trading_days_back,
 )
@@ -131,9 +133,9 @@ class HistBroker(FakeData):
         self, instrument_token: int, from_dt: datetime, to_dt: datetime, interval: str
     ) -> list[Candle]:
         self.calls.append((interval, from_dt.date()))
-        # daily: a candle on the last requested day, so the file counts as up to date
-        day = to_dt.date() if interval == "day" else from_dt.date()
-        return [_c(day, 0, "100", "101", "99", "100", 10)]
+        if interval == "day":  # first and last requested day: the file covers the range
+            return [_c(d, 0, "100", "101", "99", "100", 10) for d in (from_dt.date(), to_dt.date())]
+        return [_c(from_dt.date(), 0, "100", "101", "99", "100", 10)]
 
 
 def test_downloader_is_resumable(settings: Settings, tmp_path: Path) -> None:
@@ -147,6 +149,46 @@ def test_downloader_is_resumable(settings: Settings, tmp_path: Path) -> None:
     # Oct and Nov are final (skipped); December (current month) refreshed; daily is fresh.
     assert broker.calls == [("minute", date(2026, 12, 1))]
     assert s2.requests == 1 and s2.skipped_files == 3
+
+
+def test_downloader_backfills_daily_history_for_an_earlier_start(
+    settings: Settings, tmp_path: Path
+) -> None:
+    broker = HistBroker(settings)
+    store = HistoryStore(tmp_path)
+    clock = lambda: datetime(2026, 12, 4, 8, 0, tzinfo=IST)  # noqa: E731
+    dl = HistoryDownloader(broker, store, clock=clock, daily_lookback_days=120)
+    dl.download([INFY], date(2026, 11, 1), date(2026, 12, 3))
+    broker.calls.clear()
+    # Extending the start: older minute months are fetched, and the daily file (which
+    # only reached back to 2026-11-01 - 120 days) is refetched from the new start.
+    dl.download([INFY], date(2026, 9, 1), date(2026, 12, 3))
+    assert ("day", date(2026, 9, 1) - timedelta(days=120)) in broker.calls
+    assert ("minute", date(2026, 9, 1)) in broker.calls
+    daily = store.load_day("INFY")
+    assert daily[0].ts.date() == date(2026, 9, 1) - timedelta(days=120)
+
+
+def test_daily_download_is_chunked_to_the_kite_limit(settings: Settings, tmp_path: Path) -> None:
+    broker = HistBroker(settings)
+    clock = lambda: datetime(2026, 12, 4, 8, 0, tzinfo=IST)  # noqa: E731
+    dl = HistoryDownloader(broker, HistoryStore(tmp_path), clock=clock, daily_lookback_days=0)
+    dl.download([INFY], date(2020, 1, 1), date(2026, 12, 3))  # 2529 days of daily data
+    assert [iv for iv, _ in broker.calls].count("minute") == 84  # one request per month
+    day_calls = [d for iv, d in broker.calls if iv == "day"]
+    assert day_calls == [date(2020, 1, 1), date(2025, 6, 23)]  # 2000 days, then the rest
+
+
+def test_date_chunks() -> None:
+    assert date_chunks(date(2026, 1, 1), date(2026, 1, 5), 2) == [
+        (date(2026, 1, 1), date(2026, 1, 2)),
+        (date(2026, 1, 3), date(2026, 1, 4)),
+        (date(2026, 1, 5), date(2026, 1, 5)),
+    ]
+    assert date_chunks(date(2026, 1, 2), date(2026, 1, 1), 5) == []
+    with pytest.raises(ValueError, match="max_days"):
+        date_chunks(date(2026, 1, 1), date(2026, 1, 2), 0)
+    assert MAX_DAYS_PER_REQUEST["minute"] >= 31  # one calendar month per minute request
 
 
 # ------------------------------------------------------------------ replay

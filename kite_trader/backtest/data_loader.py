@@ -33,6 +33,11 @@ log = logging.getLogger(__name__)
 
 _COLS = ["ts", "open", "high", "low", "close", "volume"]
 
+# Kite's max span per historical request, by interval. Not in the docs; measured on
+# 2026-12-05: 61 days of minute data fails with "interval exceeds max limit: 60 days",
+# 2001 days of daily data with "... 2000 days". Minute history went back >= 2 years.
+MAX_DAYS_PER_REQUEST = {"minute": 60, "day": 2000}
+
 
 def trading_days_back(end: date, n: int, holidays: Iterable[date]) -> list[date]:
     """The ``n`` trading days ending at (and including) ``end``, oldest first."""
@@ -53,6 +58,19 @@ def trading_days_between(start: date, end: date, holidays: Iterable[date]) -> li
         for i in range((end - start).days + 1)
         if is_trading_day(start + timedelta(days=i), hol)
     ]
+
+
+def date_chunks(start: date, end: date, max_days: int) -> list[tuple[date, date]]:
+    """``start..end`` split into consecutive inclusive spans of at most ``max_days`` days."""
+    if max_days < 1:
+        raise ValueError("max_days must be >= 1")
+    out = []
+    cur = start
+    while cur <= end:
+        stop = min(end, cur + timedelta(days=max_days - 1))
+        out.append((cur, stop))
+        cur = stop + timedelta(days=1)
+    return out
 
 
 def months(start: date, end: date) -> list[tuple[date, date]]:
@@ -196,11 +214,15 @@ class HistoryDownloader:
         end: date,
         *,
         progress: Callable[[str], None] | None = None,
+        save_instruments: bool = True,
     ) -> DownloadSummary:
+        """``save_instruments=False`` keeps instruments.csv as is: for extra series such as
+        the NIFTY 50 index that are not part of the tradable universe."""
         today = self._clock().date()
         last = min(end, today - timedelta(days=1))  # never today's partial session
         summary = DownloadSummary()
-        self.store.save_instruments(instruments)
+        if save_instruments:
+            self.store.save_instruments(instruments)
         for n, inst in enumerate(instruments, 1):
             if progress:
                 progress(f"[{n}/{len(instruments)}] {inst.tradingsymbol}")
@@ -217,6 +239,7 @@ class HistoryDownloader:
         self, inst: Instrument, start: date, last: date, today: date, summary: DownloadSummary
     ) -> None:
         for m_start, m_end in months(start, last):
+            assert (m_end - m_start).days + 1 <= MAX_DAYS_PER_REQUEST["minute"]
             path = self.store.minute_path(inst.tradingsymbol, m_start)
             final = m_end < today
             if path.exists() and final:
@@ -230,14 +253,20 @@ class HistoryDownloader:
 
         day_path = self.store.day_path(inst.tradingsymbol)
         existing = self.store.read(day_path)
-        if existing and existing[-1].ts.date() >= last:
+        first_day = start - timedelta(days=self._daily_lookback)
+        # Slack for weekends/holidays at the start. A symbol listed after first_day is
+        # refetched on every run (one request): harmless, and it picks up the full history.
+        covers_start = bool(existing) and existing[0].ts.date() <= first_day + timedelta(days=10)
+        if existing and covers_start and existing[-1].ts.date() >= last:
             summary.skipped_files += 1
             return
-        frm = datetime.combine(start - timedelta(days=self._daily_lookback), time(0), tzinfo=IST)
-        to = datetime.combine(last, time(23, 59), tzinfo=IST)
-        daily = self.broker.get_historical(inst.instrument_token, frm, to, "day")
-        summary.requests += 1
-        self.store.write(day_path, daily)
+        daily: list[Candle] = []
+        for c_start, c_end in date_chunks(first_day, last, MAX_DAYS_PER_REQUEST["day"]):
+            frm = datetime.combine(c_start, time(0), tzinfo=IST)
+            to = datetime.combine(c_end, time(23, 59), tzinfo=IST)
+            daily.extend(self.broker.get_historical(inst.instrument_token, frm, to, "day"))
+            summary.requests += 1
+        self.store.write(day_path, sorted({c.ts: c for c in daily}.values(), key=lambda c: c.ts))
 
 
 class DayIndex:
