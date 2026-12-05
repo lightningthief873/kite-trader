@@ -318,6 +318,11 @@ def _construct_decimal(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> Decima
 _DecimalSafeLoader.add_constructor("tag:yaml.org,2002:float", _construct_decimal)
 
 
+def yaml_load_decimal(text: str) -> Any:
+    """Safe YAML load with floats parsed as exact ``Decimal`` (for any money config file)."""
+    return yaml.load(text, Loader=_DecimalSafeLoader)  # noqa: S506 - SafeLoader subclass
+
+
 def load_settings(
     settings_path: Path | str | None = None,
     env_path: Path | str | None = DEFAULT_ENV_PATH,
@@ -329,7 +334,7 @@ def load_settings(
     if env_path is not None and Path(env_path).exists():
         load_dotenv(env_path, override=False)
 
-    raw = yaml.load(path.read_text(encoding="utf-8"), Loader=_DecimalSafeLoader)  # noqa: S506
+    raw = yaml_load_decimal(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ConfigError(f"{path} must contain a YAML mapping")
     if "credentials" in raw:

@@ -1,8 +1,31 @@
 # kite-trader
 
-Personal intraday (MIS) equity trading system for Zerodha Kite Connect. See `CLAUDE.md`
-for the trading rules. Runs in **PAPER** mode unless `mode: LIVE` is set in
-`config/settings.yaml` **and** `--live` is passed on the command line.
+Personal equity trading and research system for Zerodha Kite Connect, for my own money
+only. `CLAUDE.md` holds the hard trading rules. Two tracks share the infrastructure
+(login, broker, rate limiter, logging, journal, holiday calendar):
+
+| Track | Product | Code | Config | Status |
+|---|---|---|---|---|
+| Intraday | MIS, flat by 10:30 | `kite_trader/` (engine, scanners, strategies) | `config/settings.yaml` | Research finished: **no setup beat costs** over 2 years (tag `intraday-research-v1`) |
+| Weekly | CNC delivery, flat every week | `kite_trader/weekly/` | `config/weekly.yaml` | Research done: **no strategy reaches Rs 100/week out-of-sample**; all three lose money after charges |
+
+Nothing here trades real money unless `mode: LIVE` is set in `config/settings.yaml`
+**and** `--live` is passed on the command line (and `LIVE` is typed at the prompt). The
+weekly track has no live order path at all yet: it is backtest/research only.
+
+**Read [Risks](#risks-read-before-using-real-money) before using real money.**
+
+## Contents
+
+- [One-time setup](#one-time-setup-windows)
+- [Daily login](#daily-login-windows)
+- Intraday track: [morning scan](#morning-scan-no-orders), [trading](#trading-paper-by-default),
+  [backtesting](#backtesting-intraday), [event study](#intraday-event-study),
+  [daily paper routine](#daily-paper-routine-task-scheduler), [weekly review](#weekly-review-and-going-live)
+- Weekly track: [overview](#weekly-track-cnc-flat-every-week), [download](#1-download-daily-history),
+  [backtest](#2-backtest), [robustness](#3-robustness-study), [results so far](#weekly-research-results-2026-12-06)
+- [Risks](#risks-read-before-using-real-money)
+- [Development](#development)
 
 ## One-time setup (Windows)
 
@@ -99,7 +122,7 @@ own MIS auto square-off happens much later, around 15:20).
 LIVE needs all three: `mode: LIVE` in `config\settings.yaml`, the `--live` flag, and typing
 `LIVE` at the startup prompt.
 
-## Backtesting
+## Backtesting (intraday)
 
 ```powershell
 .venv\Scripts\python scripts\run_backtest.py                      # last 60 trading days, all enabled
@@ -118,6 +141,25 @@ with full charges and slippage. Output goes to `journal\backtests\<timestamp>\`:
 Read results with the approximations in mind: the intra-minute price path is assumed, a
 1-tick spread is assumed, and today's NIFTY 100 list is applied to the past
 (survivorship bias). Treat a backtest as a filter, not a forecast.
+
+## Intraday event study
+
+Raw signal quality of each intraday setup (no sizing or stops): forward returns at
++5/15/30/60 minutes, MFE/MAE, net of a 0.15% cost hurdle, split by month, year and NIFTY
+direction. Setups are defined in `config/event_study.yaml`.
+
+```powershell
+.venv\Scripts\python scripts\login.py                                  # needed for downloads
+.venv\Scripts\python scripts\run_event_study.py                        # download 2y + study
+.venv\Scripts\python scripts\run_event_study.py --offline              # cached data only
+.venv\Scripts\python scripts\run_event_study.py --setups orb,gap_go --start 2025-01-01
+.venv\Scripts\python scripts\run_event_study.py --download-only
+```
+
+Kite serves at most 60 days of 1-minute data per request (measured; not in the docs), so
+the download goes one month per request, resumable. Output:
+`journal\event_studies\<timestamp>\` (`events.csv`, `summary.csv`, `report.txt`). Result
+(Dec 2026, 2 years, NIFTY 100): no setup cleared the cost hurdle at any horizon.
 
 ## Daily paper routine (Task Scheduler)
 
@@ -157,10 +199,234 @@ It shows net P&L per strategy, the hit rate of the Rs 20 day target, and flags a
 strategy whose last 15 trades have negative net expectancy. Before going live, work
 through **[docs/GO_LIVE.md](docs/GO_LIVE.md)**.
 
+## Weekly track (CNC, flat every week)
+
+Rules (full text in `CLAUDE.md`): delivery (CNC), long only, Rs 10,000 notional capital
+reset every week (not compounded), at most 2-3 positions. Entries from the week's first
+session to Thursday's close, never on the week's last trading day. Every position has a
+stop, a target and a time exit on the week's last session at 15:15; nothing is held over a
+weekend. Weekly target Rs 100 net (realised; then no new entries), weekly max loss Rs 150
+net (exit everything, stop for the week). Benchmark: NIFTY 50 bought at Monday's open
+and sold at Friday's close.
+
+Delivery charges are heavy at this size: about Rs 23-38 per round trip, including a flat
+Rs 15.34 DP charge per scrip sold. A Rs 3,333 position needs a +1.68% gross move just to
+net Rs 33 (its third of Rs 100); a Rs 10,000 one needs +1.38% to net Rs 100. See
+`kite_trader/costs/delivery.py` (`required_gross_pct`).
+
+What is in `kite_trader/weekly/`:
+
+| Module | Purpose |
+|---|---|
+| `config.py` | Typed `config/weekly.yaml` (rules, charges, data, backtest, strategy params) |
+| `calendar.py` | Trading weeks from the NSE holiday CSVs or from the dates NIFTY actually traded |
+| `rules.py` | `ExitPlan` (stop/target/time exit) and `WeeklyRiskGate` (target lock, max loss, slots) |
+| `data.py` | Daily history download and cache, panel loading, corporate-action gap flags, 1-minute reader |
+| `strategies/` | `weekly_momentum`, `weekly_reversal`, `midweek_pullback` and their registry |
+| `backtest.py` | Weekly-cycle backtester (no look-ahead, daily bars, full delivery charges) |
+| `report.py` | Weekly and trade statistics, per-year table, benchmark, CSVs, charts |
+| `robustness.py` | Parameter neighbourhood grid and walk-forward selection |
+
+All parameters live in `config/weekly.yaml` (`strategies:` section). Unknown names are
+rejected. `--params` overrides them for one run.
+
+### 1. Download daily history
+
+Needs today's token (`scripts\login.py` first). Downloads daily candles for the current
+NIFTY 200 (`data\static\nifty200.csv`) and the NIFTY 50 index from 2010, 2,000 days per
+request (Kite's limit, measured), into `data\history\daily\`. It resumes where it
+stopped; later runs fetch only new days. If Kite has re-adjusted a stock's history since
+the last download (after a split or bonus), that stock is refetched whole.
+
+```powershell
+.venv\Scripts\python scripts\login.py
+.venv\Scripts\python scripts\run_weekly_backtest.py --download-only
+```
+
+The first download is ~200 symbols x 3 requests (a few minutes).
+
+### 2. Backtest
+
+```powershell
+# each strategy on its own (how to judge a strategy)
+.venv\Scripts\python scripts\run_weekly_backtest.py --offline --strategy weekly_momentum
+.venv\Scripts\python scripts\run_weekly_backtest.py --offline --strategy weekly_reversal
+.venv\Scripts\python scripts\run_weekly_backtest.py --offline --strategy midweek_pullback
+
+# a date range
+.venv\Scripts\python scripts\run_weekly_backtest.py --offline --strategy weekly_reversal --start 2019-01-01 --end 2025-12-31
+
+# override parameters for one run (JSON or YAML, inline or a file)
+.venv\Scripts\python scripts\run_weekly_backtest.py --offline --strategy weekly_reversal --params "{\"top_n\": 1, \"stop_atr\": 1.5}"
+.venv\Scripts\python scripts\run_weekly_backtest.py --offline --strategy weekly_momentum,weekly_reversal --params my_params.yaml
+
+# all three as ONE portfolio (they share the 3 slots and the weekly gate)
+.venv\Scripts\python scripts\run_weekly_backtest.py --offline
+
+# without --offline it first refreshes the download (needs today's token)
+.venv\Scripts\python scripts\run_weekly_backtest.py --strategy weekly_momentum
+```
+
+Other flags: `--no-minute` (ignore the 1-minute cache), `--weekly-config <file>`,
+`--out <folder>`, `-v`. For a params file with several strategies, key it by name:
+`{"weekly_reversal": {"top_n": 1}, "weekly_momentum": {"stop_atr": 2}}`.
+
+Output in `journal\weekly_backtests\<timestamp>\`:
+
+| File | Contents |
+|---|---|
+| `report.txt` | All statistics below plus a per-year table |
+| `summary.csv` | Weekly stats (average/median weekly net in Rs and % of 10k, % weeks >= Rs 100, % losing weeks, worst week, longest losing streak, max drawdown, charges per year), trade stats (count, win rate, average win/loss, profit factor, holding days, exit reasons), cost hurdle (required vs actual gross per trade, flagged), and the NIFTY benchmark gross and net of charges |
+| `yearly.csv` | The same per calendar year, with the benchmark |
+| `trades.csv` | Every trade: decision day, entry/stop/target/exit prices, quantity, exit reason, how a same-day stop+target was decided, charges, net |
+| `weeks.csv` | Every week: trades, net, charges, lock/halt day, skipped signals by reason, benchmark |
+| `excluded.csv` | Stock-weeks excluded for an unexplained overnight move |
+| `weekly_pnl.png`, `cumulative.png` | Weekly net bars; cumulative simple-sum P&L against the NIFTY Monday-to-Friday benchmark |
+
+How the backtester fills and exits (see the `backtest.py` docstring for all of it):
+
+- Decisions are made at a day's close and filled at the next session's open. Monday
+  entries are decided at the previous Friday's close. A look-ahead check fails the run if
+  a strategy ever saw a bar dated on or after its fill day.
+- Entry = open + slippage (0.1%), rounded up to the tick. Stop and target come from the
+  strategy's rules applied to that fill.
+- A gap through the stop or target fills at the open. Otherwise a stop fills at the stop
+  price minus slippage, and a target at its price.
+- If the stop and target are both touched on the same day, the 1-minute cache decides
+  which came first (last ~2 years, NIFTY 100 only); without it, the stop is assumed.
+- The weekly max loss is checked at each close (marked to market, after exit charges). The
+  time exit is at the last day's close minus slippage. A position that survives its week
+  fails the run.
+- Sizing: equal slots of capital / max_positions in whole shares (default), or
+  `backtest.sizing: risk` (risk_per_trade / stop distance, capped by the slot).
+
+### 3. Robustness study
+
+Offline, 336 backtests in parallel (about 2.5 minutes on 6 workers, after a ~10 s data load per worker):
+
+```powershell
+.venv\Scripts\python scripts\run_weekly_robustness.py
+.venv\Scripts\python scripts\run_weekly_robustness.py --strategy weekly_reversal --workers 4
+.venv\Scripts\python scripts\run_weekly_robustness.py --is-years 4 --oos-years 1 --no-minute
+```
+
+Per strategy, each run alone with the parameters in `weekly.yaml`:
+
+1. A base run over the full history (full report in `<out>\<strategy>\`).
+2. A neighbourhood grid of 108 points: top_n {1,2,3} x stop ATR multiple ±0.5 x lookbacks
+   ±30% x target multiple {1.0, 1.5, 2.0, 3.0} (`grid_<strategy>.csv`). A result that
+   only works at one exact value is overfit.
+3. Walk-forward: 4 years in-sample, then 1 year out-of-sample, stepping a year at a time.
+   Each year it picks the grid point with the best in-sample average weekly net
+   (`walkforward_<strategy>.csv`). Weeks are independent, so this reuses the grid runs.
+4. Stress variants: slippage 0.2% and 0.3%, weekly target lock off, risk-based sizing
+   (`stress.csv`).
+
+Output: `journal\weekly_robustness\<timestamp>\summary.txt` (the table below, the
+verdict, cost hurdles, stress, grid and walk-forward detail) plus the CSVs.
+
+### Weekly research results (2026-12-06)
+
+883 weeks (2010-01 to 2026-11), today's NIFTY 200 (200 symbols), parameters as in
+`weekly.yaml`, each strategy alone, slippage 0.1%, all delivery charges. Rupees:
+
+| | Avg weekly net | Weeks >= Rs 100 | Losing weeks | Worst week | Max drawdown | Charges/yr | Walk-forward in-sample | Walk-forward out-of-sample (2014-26) |
+|---|---|---|---|---|---|---|---|---|
+| weekly_momentum | -7.23 | 2.4% | 17.3% | -252 | 6,659 | 340 | +0.03 | **-7.93** |
+| weekly_reversal | -10.31 | 6.0% | 24.6% | -231 | 9,149 | 517 | -0.10 | **-4.36** |
+| midweek_pullback | -1.23 | 0.6% | 3.4% | -181 | 1,356 | 66 | +2.67 | **-2.97** |
+| NIFTY Mon-Fri, gross | +12.43 | 31.9% | 46.9% | -879 | 3,146 | - | - | +15.19 |
+| NIFTY Mon-Fri, after charges | -25.21 | 24.9% | 55.2% | -915 | 23,201 | - | - | -22.45 |
+
+- **No strategy averages anywhere near Rs 100/week net out-of-sample; all three lose
+  money.** The best of the 324 grid points made about Rs 1/week over the full history.
+- The trades themselves have no edge before costs. The average gross return per trade is
+  -0.04% to -0.12%, while netting a share of Rs 100 needs +3.7% to +4.1% per trade. All
+  three strategies are flagged for this.
+- The rules block most signals. The Rs 150 weekly-loss check refused 753 momentum signals
+  (267 traded) and 583 reversal signals (401 traded): on a Rs 3,333 slot, a stop of 1-1.5
+  x ATR can lose almost Rs 150 by itself. Risk-based sizing triples the trade count but
+  does worse, because the flat DP charge weighs more on small positions.
+  midweek_pullback's rule that the target be at least 1.2 x the stop distance away
+  rejected 4,710 signals (52 traded).
+- Turning the target lock off changes nothing for the Monday-only strategies (they never
+  enter after Monday).
+- Even weekly NIFTY buy-and-sell loses money once delivery charges are paid every week.
+
+## Risks (read before using real money)
+
+**Trading risk**
+
+- **You can lose money.** Both research tracks found no edge after costs: nothing in this
+  repository has shown it can make money net of charges. Backtests that do look good are
+  more likely luck or overfitting than an edge.
+- **Losses can exceed the configured limits.** The daily and weekly max loss are checked
+  by this software, not guaranteed by the exchange. Gaps (overnight, or on news),
+  circuit limits, halts, or an order that fails to fill can take a loss far past Rs 45
+  (intraday) or Rs 150 (weekly). The weekly backtest already shows weeks of -Rs 250 to
+  -Rs 290 with a Rs 150 limit.
+- **Overnight and weekend gap risk (weekly track).** CNC positions are held overnight
+  Monday to Friday. A stock can open far through its stop. Nothing is held over a
+  weekend, but holiday-shortened weeks still carry overnight gaps.
+- **Leverage (intraday track).** MIS allows up to 5x. Sizing is by risk, never by margin,
+  but a software bug or a gap with leverage can lose more than the Rs 10,000 allocated.
+- **Liquidity and execution.** Real fills can be worse than the backtests' 0.1% slippage
+  and 1-tick spread, especially at the open, in fast markets, or in smaller NIFTY 200
+  names. Market orders through the API need market protection; LIMIT orders can miss.
+- **Charges eat small accounts.** At Rs 10,000, delivery charges plus a flat Rs 15.34 DP
+  charge per scrip per sell day cost about 0.4-0.7% per round trip. Charge rates change:
+  check zerodha.com/charges and update the yaml files.
+
+**Backtest and data risk**
+
+- **Survivorship bias.** Both tracks apply today's index list (NIFTY 100 / NIFTY 200) to
+  the past. Companies that were dropped, merged or delisted, mostly losers, are missing.
+  Results are optimistic.
+- **Corporate actions.** Kite does not document whether historical data is adjusted.
+  Splits and bonuses appear adjusted; demergers do not (e.g. SIEMENS -34.7% on
+  2025-04-07, VEDL -28.5% on 2026-04-30). Overnight moves more than 35 points away from
+  NIFTY's exclude that stock-week, but those two demergers are under the threshold.
+  Dividends may or may not be adjusted.
+- **Model approximations.** Daily bars cannot show the order of intraday moves. A
+  same-day stop and target is resolved with the 1-minute cache when available (last ~2
+  years, NIFTY 100), else the stop is assumed first. The weekly time exit uses the last
+  close, not the 15:15 price, and the weekly max loss is only checked at closes.
+- **Overfitting.** Trying many parameters and keeping the best is how a backtest lies.
+  Use the neighbourhood grid and the walk-forward out-of-sample numbers, never the best
+  in-sample point.
+- **Data errors.** Bad prints or missing days in Kite's history can create false trades.
+  `excluded.csv` lists what was flagged.
+
+**Operational and regulatory risk**
+
+- **Software bugs.** This is personal, unaudited software. Tests cover the logic, not
+  every market situation or Kite API behaviour. Run in PAPER mode for weeks before LIVE.
+  Watch every LIVE session.
+- **Daily manual login.** The Kite token expires at 06:00 IST daily, and the 2FA login is
+  deliberately manual (never automate password or TOTP entry, never store them). No login
+  means no trading; a stale token mid-session means unmanaged orders.
+- **Connectivity and power.** If the PC sleeps, loses internet or the script is closed,
+  open positions are not managed. MIS positions are auto-squared-off by Zerodha only
+  around 15:20. Use Ctrl+C (kill switch), never close the window.
+- **No broker-side protection for MIS.** GTT is not available for MIS. Stops are
+  separate SL orders managed as OCO by this software; if it stops running, the other leg
+  is not cancelled.
+- **SEBI algo rules.** API orders must come from a whitelisted static IP. The software
+  caps orders at 3/second (far below the 10/second limit). Rules can change; check
+  Zerodha's notices.
+- **Secrets.** `.env` (API key/secret) and `.tokens\` must never be committed or shared.
+  They are gitignored.
+- **Not advice.** This is a personal tool for my own money, not investment advice, and
+  comes with no warranty.
+
 ## Development
 
 ```powershell
 .venv\Scripts\ruff check .
-.venv\Scripts\mypy kite_trader scripts tests
+.venv\Scripts\ruff format --check .
+.venv\Scripts\mypy kite_trader scripts tests research
 .venv\Scripts\python -m pytest
 ```
+
+Tests never touch the network (the broker is mocked). Every money calculation uses
+`Decimal` or explicit tick rounding; all times are timezone-aware Asia/Kolkata.

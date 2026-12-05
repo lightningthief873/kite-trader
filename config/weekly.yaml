@@ -1,0 +1,94 @@
+# Weekly-cycle track settings (CNC delivery, long-only). Separate from settings.yaml,
+# which still supplies the shared infrastructure (broker, rate limits, auth, logging).
+# Hard rules are in CLAUDE.md ("Weekly track"). Money values are parsed as exact Decimals.
+# Quote all times ("15:15"): unquoted YAML reads 15:15 as the base-60 integer 915.
+
+product: CNC                 # delivery only (fixed)
+long_only: true              # fixed
+capital: 10000               # Rs, notional; resets every week for sizing (not compounded)
+weekly_net_target: 100       # Rs NET after all charges, realised; then no new entries
+weekly_max_loss: 150         # Rs NET; on breach exit everything, no entries until next week
+max_positions: 3             # 2 or 3 (the per-scrip DP charge makes small positions costly)
+tick_size: 0.05
+
+session:                     # Asia/Kolkata
+  market_open: "09:15"
+  market_close: "15:30"
+  last_entry_weekday: 3      # 0=Mon .. 3=Thu; never the week's last trading day
+  entry_end: "15:30"         # entry cut-off on the last entry day ("Thursday close")
+  time_exit: "15:15"         # every position is flat by this on the week's last trading day
+
+# Same NSE holiday CSVs as the intraday track.
+holiday_files:
+  - data/static/nse_holidays_2026.csv
+  - data/static/nse_holidays_2027.csv
+market_holidays: []
+
+benchmark:                   # bought at the week's first open, sold at its last close
+  symbol: "NIFTY 50"
+  instrument_token: 256265
+
+# Zerodha equity DELIVERY charges, in PERCENT unless named otherwise.
+# Verify against https://zerodha.com/charges before going LIVE.
+charges:
+  brokerage_pct: 0             # delivery is brokerage-free
+  stt_pct: 0.1                 # on buy AND sell
+  exchange_txn_pct: 0.00322    # NSE, each side (on turnover)
+  sebi_per_crore: 10           # Rs 10 per crore of turnover
+  gst_pct: 18                  # on brokerage + SEBI + exchange txn
+  stamp_buy_pct: 0.015         # buy side only
+  dp_per_scrip_sell_day: 15.34 # Rs, flat per scrip per day it is sold, any quantity
+
+data:
+  constituents_csv: data/static/nifty200.csv  # official niftyindices ind_nifty200list.csv
+  daily_dir: data/history/daily               # daily candles, Parquet, resumable
+  minute_history_dir: data/history            # existing 1-min cache (~2 years, NIFTY 100)
+  history_start: "2010-01-01"                 # requested from here; Kite returns what it has
+  max_overnight_gap_pct: 35                   # stock vs NIFTY overnight move; above = bad data
+
+backtest:
+  slippage_pct: 0.1            # % on entries (open), stop fills and time exits
+  sizing: equal                # equal: capital / max_positions per slot, whole shares
+                               # risk: risk_per_trade_rupees / stop distance, capped by slot
+  risk_per_trade_rupees: 50
+  output_dir: journal/weekly_backtests
+  target_lock: true            # research switch only; live trading always locks
+
+# Strategy parameters (kite_trader/weekly/strategies/). Unknown names are rejected.
+# Stops/targets are rupee distances from ATR, applied to the entry fill; every position
+# also has the time exit (last session of the week, 15:15), which is not configurable.
+strategies:
+  weekly_momentum:             # A) Monday open, decided at the previous week's close
+    top_n: 2
+    market_sma: 50             # NIFTY 50 close must be above this SMA
+    return_lookback: 20        # 4-week return ...
+    vol_lookback: 20           # ... divided by 20-day volatility of daily returns
+    trend_sma: 20              # stock close above this SMA
+    volume_weeks: 10           # last week's avg daily volume > avg of the 10 weeks before
+    atr_period: 14
+    stop_atr: 1.5              # stop = 1.5 x ATR below entry
+    target_r: 2.0              # target = 2 x stop distance above entry
+    min_price: 20
+  weekly_reversal:             # B) Monday open, decided at the previous week's close
+    top_n: 2
+    worst_k: 5                 # among the 5 worst of the universe last week
+    max_drop_pct: 12           # skip drops bigger than this (likely news)
+    trend_sma: 200             # long-term uptrend: close above this SMA
+    atr_period: 14
+    stop_atr: 1.0
+    target_r: 1.5              # target = nearer of the pre-drop close and 1.5 x stop
+    min_price: 20
+  midweek_pullback:            # C) decided at each close, entries Mon-Thu
+    top_n: 3
+    trend_sma: 200
+    rsi_period: 2
+    rsi_max: 10
+    market_sma: 50
+    target_sma: 5              # target = 5-day SMA at signal time ...
+    atr_period: 14
+    stop_atr: 1.5
+    min_target_r: 1.2          # ... at least 1.2 x stop distance away, else skip
+    min_price: 20
+
+journal_db: journal/weekly.db
+report_dir: journal/weekly/reports
