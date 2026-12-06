@@ -1,0 +1,57 @@
+# Battery research track: classic technical rules, quant factor strategies, NIFTY and
+# random entries under one cost model. Rules: CLAUDE.md ("Battery research track").
+# Pass gates are pre-registered in docs/PREREGISTRATION.md: changing them afterwards makes
+# every later result post-hoc. Money values are parsed as exact Decimals.
+
+periods:
+  daily:
+    in_sample_start: "2010-01-01"
+    in_sample_end: "2024-12-31"
+    holdout_start: "2025-01-01"   # .. latest daily data
+  intraday:
+    holdout_months: 9             # the last 9 months of minute data; the rest is in-sample
+
+holdout:
+  # Scripts allowed to run with --unlock-holdout (project-relative). Leave empty until
+  # the final holdout-evaluation script (Prompt 4) exists; everything else is refused.
+  unlock_scripts: []
+  audit_log: logs/holdout_unlocks.log   # one JSON line per unlock: time, git commit, script
+
+# Fixed costs (Rs 20 brokerage cap per MIS order, Rs 15.34 DP per CNC scrip) and market
+# impact scale very differently with size, hence the tiers.
+capital_tiers:
+  - {capital: 10000,   max_positions: 3}
+  - {capital: 100000,  max_positions: 10}
+  - {capital: 500000,  max_positions: 20}
+  - {capital: 2500000, max_positions: 30}
+
+# Slippage per order = half-spread (by liquidity tier) + impact.
+slippage:
+  median_window_days: 60          # liquidity = 60-day median daily traded value (close x volume)
+  tiers:                          # most liquid first; Rs/day minimum -> half-spread %
+    - {min_median_traded_value: 2000000000, half_spread_pct: 0.02}   # >= Rs 200 cr/day
+    - {min_median_traded_value: 500000000,  half_spread_pct: 0.05}   # >= Rs 50 cr/day
+    - {min_median_traded_value: 100000000,  half_spread_pct: 0.10}   # >= Rs 10 cr/day
+    - {min_median_traded_value: 0,          half_spread_pct: 0.20}   # below Rs 10 cr/day
+  # impact (fraction of price) = impact_k * sqrt(order value / median daily traded value)
+  # k = 0.1: 0.01% of the day's value -> 0.10%; 0.1% -> 0.32%; 1% -> 1.0%; 2% -> 1.41%
+  impact_k: 0.1
+  max_adv_fraction: 0.02          # orders above 2% of median daily traded value are skipped
+
+benchmark:                        # strategy-level gates compare against NIFTY 500
+  symbol: "NIFTY 500"
+  instrument_token: 268041        # verify against the Kite instrument dump
+
+random_baseline:
+  n_strategies: 200               # same trade count and holding periods as the strategy
+  seed: 20261206
+
+gates:                            # must match docs/PREREGISTRATION.md
+  signal:
+    fdr_alpha: 0.05               # Benjamini-Hochberg across ALL rule x horizon x timeframe
+    min_positive_period_pct: 60   # % of calendar years (daily) / months (intraday) net > 0
+  strategy:
+    min_excess_cagr_pct: 2        # vs NIFTY 500, after all costs
+    random_percentile: 95         # must beat the 95th percentile of the random strategies
+
+output_dir: journal/battery

@@ -4,12 +4,14 @@
 Personal equity trading system for Zerodha (Kite Connect), my own money only.
 OS: Windows 11. Language: Python 3.14. Package manager: pip + venv (`python -m venv .venv`).
 
-Two separate tracks share the infrastructure (auth, broker, rate limiter, logging, journal,
-holidays). Each track's hard rules apply only to that track.
+Three tracks share the infrastructure (auth, broker, rate limiter, logging, journal,
+holidays, costs). Each track's hard rules apply only to that track.
 
 - Intraday track (MIS): research finished, no setup beat costs over 2 years
   (event study, tag `intraday-research-v1`, results in `journal/event_studies/`).
-- Weekly track (CNC): see "Weekly track" below.
+- Weekly track (CNC): research finished, no strategy reaches Rs 100/week net
+  out-of-sample (results in `journal/weekly_robustness/`). See "Weekly track" below.
+- Battery research track: research only (no orders). See "Battery research track" below.
 
 ## Trading constraints: intraday track (hard rules)
 
@@ -53,6 +55,41 @@ from `settings.yaml`). Charges: `kite_trader/costs/delivery.py`.
 - Stamp duty: 0.015% on buy side
 - DP charge: Rs 15.34 per scrip per sell day (flat, regardless of quantity)
 
+## Battery research track (research only, hard rules)
+
+Compares classic technical rules, quant factor strategies, NIFTY and random entries under
+one cost model. Code: `kite_trader/research/battery/`. Config: `config/battery.yaml` (own
+pydantic model). Pre-registration: `docs/PREREGISTRATION.md`. The old
+`research/event_study.py` stays working; generalise shared code, do not duplicate it.
+
+- Periods: daily in-sample 2010-01-01 .. 2024-12-31, HOLDOUT 2025-01-01 .. latest.
+  Intraday in-sample = all but the last 9 months of minute data, HOLDOUT = last 9 months.
+- Holdout is enforced in code: battery/tournament code reads data ONLY through
+  `research/battery/data.py` (`BatteryData`), whose `HoldoutGuard` raises
+  `HoldoutLockedError` for any holdout date. `--unlock-holdout` works only for a script
+  listed in `holdout.unlock_scripts` (reserved for the final holdout evaluation, Prompt 4;
+  empty until then) and appends a JSON line (timestamp, git commit, script) to
+  `logs/holdout_unlocks.log`. Never add other scripts to that list, never bypass the layer.
+- Pre-registration is committed BEFORE any results: rule list, strategy list (textbook
+  parameters, no tuning in Layer 1) and the pass gates below. Anything added after that
+  commit is labelled "post-hoc".
+- Signal pass gate: (a) mean forward return net of the cost hurdle > 0 at >= 1 pre-listed
+  horizon, (b) beats the random-entry baseline at Benjamini-Hochberg FDR-adjusted p < 0.05
+  across ALL rule x horizon x timeframe tests, (c) positive net mean in >= 60% of
+  calendar years (daily) or months (intraday).
+- Strategy pass gate: (a) excess CAGR vs NIFTY 500 >= 2%/yr after all costs, (b) Sharpe
+  above NIFTY 500's, (c) beats the 95th percentile of 200 random strategies with the same
+  trade count and holding periods, (d) walk-forward OOS excess > 0, (e) holdout excess > 0.
+- Capital tiers: Rs 10,000 / 1,00,000 / 5,00,000 / 25,00,000 with max positions
+  3 / 10 / 20 / 30 (configurable): shows how fixed costs (Rs 20 MIS brokerage cap, Rs 15.34
+  CNC DP charge) and market impact scale with size.
+- Costs: `kite_trader/costs/products.py` `round_trip(product, buy, sell)` for MIS and CNC
+  (MIS brokerage capped at Rs 20 per executed order). Slippage per order
+  (`costs/slippage.py`) = half-spread by liquidity tier (60-day median traded value;
+  default 0.02% / 0.05% / 0.10% / 0.20%) + impact k * sqrt(order value / median daily
+  traded value) (k = 0.1, as a fraction of price). Orders above 2% of the median daily
+  traded value are skipped and counted.
+
 ## Zerodha / regulatory facts to respect
 
 - Official SDK: `kiteconnect` (pykiteconnect). Verify every method signature against https://kite.trade/docs/connect/v3/ before using it.
@@ -77,7 +114,8 @@ from `settings.yaml`). Charges: `kite_trader/costs/delivery.py`.
 
 - Typed Python (type hints everywhere), dataclasses / pydantic for models, `ruff` + `mypy` clean.
 - All times are timezone-aware `Asia/Kolkata` via `zoneinfo` (add `tzdata` dependency, Windows needs it).
-- All config in `config/settings.yaml` (+ `config/weekly.yaml` for the weekly track) + `.env`
+- All config in `config/settings.yaml` (+ `config/weekly.yaml` for the weekly track,
+  `config/battery.yaml` for the battery track) + `.env`
   (API key/secret). `.env`, tokens, logs, journal are gitignored.
 - Every money calculation uses `Decimal` or is rounded to tick size (0.05) explicitly.
 - Structured logging (JSON lines) to `logs/YYYY-MM-DD.log` and console.
