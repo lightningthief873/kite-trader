@@ -1,10 +1,5 @@
 # Battery research track: pre-registration
 
-> **DRAFT, NOT YET PRE-REGISTERED.** The rule list (Prompt 2) and strategy list (Prompt 3)
-> are still missing. The pre-registration takes effect only with the commit whose message
-> is exactly "pre-registration", which removes this banner. Until then nothing below is
-> binding and no battery result may be produced.
-
 This document is committed **before any battery or tournament result exists**. It fixes,
 in advance, what is tested, with which parameters, and what counts as a pass. The commit
 whose message is exactly "pre-registration" is the reference point.
@@ -33,16 +28,48 @@ liquidity tier (60-day median traded value: 0.02% / 0.05% / 0.10% / 0.20%) + imp
 daily traded value are skipped and counted. Capital tiers: Rs 10,000 / 1,00,000 /
 5,00,000 / 25,00,000 with 3 / 10 / 20 / 30 maximum positions.
 
-## Layer 1: rule list (signal level)
+## Layer 1: classic rules (textbook parameters, no tuning)
+Trend / momentum:
+- EMA cross 9/21, 20/50, 50/200 (golden/death cross); close crossing EMA 20
+- MACD(12,26,9) signal-line cross; MACD zero-line cross
+- Supertrend(10,3) flip; Parabolic SAR flip (0.02, 0.2)
+- Donchian breakout 20 and 55; ADX(14) > 25 with +DI/-DI cross
+- 52-week high breakout (daily only)
+Mean reversion:
+- RSI(14) crossing back above 30 / below 70; RSI(2) < 10 / > 90
+- Bollinger(20,2) close outside band then back inside
+- Stochastic(14,3,3) %K/%D cross from below 20 / above 80
+- CCI(20) crossing back from beyond +/-100; Williams %R(14) from beyond -80/-20
+Candlestick / price patterns (trend context: close vs 20-period SMA):
+- Bullish/bearish engulfing; hammer; shooting star; doji after 3-bar move
+- Morning star / evening star; three white soldiers / three black crows
+- Inside-bar breakout; NR7 breakout
+Volume:
+- Volume > 2x 20-period average with close in top/bottom 25% of range
 
-Textbook parameters. **No parameter tuning in Layer 1.**
+Timeframes: daily bars (CNC) and 5-min bars (MIS, events 09:30-14:30).
+Entry: next bar's open. Horizons: daily 1, 5, 10, 20 trading days; intraday 15m, 30m, 60m,
+and to the exit cutoff. Cost hurdle: round-trip charges + slippage at the Rs 1,00,000 tier.
+Baseline: 200 matched random-entry draws per rule x timeframe.
 
-> PENDING: the full rule list from Prompt 2, verbatim, with its parameters and the
-> pre-listed forward-return horizons per timeframe.
-
-## Strategy list
-
-> PENDING: the full strategy list from Prompt 3, verbatim, with textbook parameters.
+## Layer 2: strategies
+Classic-rule wrappers (EVERY Layer 1 rule):
+- Swing (daily, CNC): exit on opposite signal, or 2 x ATR(14) stop, or 20-day time stop
+- Intraday (5-min, MIS): exit on opposite signal, or 1.5 x ATR(14, 5-min) stop, or exit cutoff
+- Slot ranking when signals exceed free slots: most liquid first
+Quant strategies (CNC, monthly rebalance on last trading day, top-N = tier positions):
+- momentum_12_1 (12-month return skipping last month, volatility-adjusted)
+- low_volatility (lowest 1-year daily volatility)
+- high_52w (closest to 52-week high)
+- momentum_lowvol_combo (average rank of momentum and low volatility)
+- each with and without market filter (NIFTY 500 > 200-day SMA, else cash)
+- keep-buffer: hold existing names still in top 2N
+Event strategy (CNC): post_results_drift proxy: open gap >= 4% with volume >= 3x 20-day
+average, NIFTY 500 |gap| < 1%; enter next day open, long only, hold 20 trading days,
+2.5 x ATR stop.
+Capital tiers: Rs 10,000 / 1,00,000 / 5,00,000 / 25,00,000 with max positions 3 / 10 / 20 / 30.
+Baselines: NIFTY 50, NIFTY 500 buy-and-hold, matching factor index, 200 random strategies
+with the same trade count, holding periods, product and tier.
 
 ## Baselines
 
@@ -73,3 +100,8 @@ A strategy passes only if ALL of the following hold:
 ## Post-hoc rule
 
 Any rule or strategy added after this commit is labelled "post-hoc".
+
+## Disclosure
+
+Before commit, two diagnostics displayed holdout data (RELIANCE's latest daily close;
+August 2026 minute timestamps). No analysis used them.
