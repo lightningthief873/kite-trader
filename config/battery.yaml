@@ -80,4 +80,11 @@ data:
     top_liquid_n: 200             # less-biased subset: top 200 by 60-day median traded value
   workers: 0                      # processes for per-symbol work (0 = CPU count)
 
+intraday:
+  # Pre-results amendment (docs/PREREGISTRATION.md): from 2026-08-03 NSE runs a Closing
+  # Auction Session for F&O stocks, so their continuous trading ends 15:15 (15:30 for
+  # non-F&O stocks). Every intraday exit and forward-return horizon ends at 15:10 for ALL
+  # stocks; a day whose data ends earlier exits on its last continuous bar (from the data).
+  exit_cutoff: "15:10"
+
 output_dir: journal/battery

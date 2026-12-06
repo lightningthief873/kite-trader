@@ -61,6 +61,13 @@ PRICE_ONLY_NOTE = (
     "dividend yield."
 )
 
+CLOSING_AUCTION_NOTE = (
+    "Intraday cutoff: from 2026-08-03 NSE runs a closing auction for F&O stocks "
+    "(continuous trading ends 15:15 for them, 15:30 for others). All intraday exits and "
+    "forward-return horizons end at 15:10 for every stock (pre-results amendment); a day "
+    "whose data ends earlier exits on its last continuous bar."
+)
+
 
 @dataclass(frozen=True, slots=True)
 class Constituent:

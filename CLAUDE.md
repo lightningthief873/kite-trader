@@ -82,6 +82,10 @@ pydantic model). Pre-registration: `docs/PREREGISTRATION.md`. The old
   Kite index data is price-only (no dividends): say so in every report.
 - Intraday battery runs on 5-minute bars (resampled from 1-minute, anchored at 09:15);
   1-minute data is used only to order a stop and target hit inside one 5-minute bar.
+  Every intraday exit and forward-return horizon ends at 15:10 IST for ALL stocks
+  (`intraday.exit_cutoff`; NSE closing auction for F&O stocks from 2026-08-03 ends their
+  continuous trading at 15:15). Read each day's last continuous bar from the data
+  (`fastio.exit_bars`), never assume the session end.
   Data pipeline + QA: `scripts/run_battery_data.py` (`download`, `qa`).
 - Pre-registration is committed BEFORE any results: rule list, strategy list (textbook
   parameters, no tuning in Layer 1) and the pass gates below. Anything added after that

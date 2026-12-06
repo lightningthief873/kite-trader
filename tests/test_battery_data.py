@@ -520,3 +520,24 @@ def test_eligibility_by_year_and_report() -> None:
     md = render(q)
     for needle in ("Survivorship bias", "price-only", "Excluded R", "NIFTY ALPHA 50", "| 2021 |"):
         assert needle in md
+
+
+def test_intraday_cutoff_is_1510_and_validated() -> None:
+    cfg = load_battery_settings(ROOT / "config" / "battery.yaml")
+    assert cfg.intraday.exit_cutoff == time(15, 10)
+    with pytest.raises(ValueError, match="exit_cutoff"):
+        BatterySettings.model_validate({"intraday": {"exit_cutoff": "15:20"}})
+
+
+def test_exit_bar_is_the_last_bar_ending_by_the_cutoff_or_the_data_end() -> None:
+    fno = full_day(date(2026, 8, 3), last=time(15, 14))  # closing auction: data ends 15:14
+    cash = full_day(date(2026, 8, 4))  # non-F&O: continuous until 15:29
+    muhurat = full_day(date(2026, 8, 5), last=time(10, 14))  # session ends early
+    r5 = fastio.resample(pl.concat([fno, cash, muhurat]), 5)
+    kept = fastio.session_bars(r5, 5, time(15, 10))
+    assert kept["ts"].dt.time().max() == time(15, 5)  # 15:05-15:10 is the last bar
+    ex = fastio.exit_bars(r5, 5, time(15, 10))
+    assert ex["date"].to_list() == [date(2026, 8, 3), date(2026, 8, 4), date(2026, 8, 5)]
+    assert [t.time() for t in ex["ts"]] == [time(15, 5), time(15, 5), time(10, 10)]
+    r15 = fastio.resample(fno, 15)
+    assert fastio.exit_bars(r15, 15, time(15, 10))["ts"][0].time() == time(14, 45)

@@ -101,6 +101,19 @@ A strategy passes only if ALL of the following hold:
 
 Any rule or strategy added after this commit is labelled "post-hoc".
 
+## Pre-results amendments
+
+Each amendment is committed after the "pre-registration" commit and before any battery or
+tournament result exists.
+
+1. **Intraday exit cutoff 15:10 (2026-12-06).** From 2026-08-03 NSE runs a Closing
+   Auction Session for F&O stocks: their continuous trading ends at 15:15, while non-F&O
+   stocks trade continuously until 15:30. "The exit cutoff" above is **15:10 IST for all
+   stocks** (`intraday.exit_cutoff` in `config/battery.yaml`): every intraday exit and the
+   "to the exit cutoff" horizon end there. Intraday code reads each day's last continuous
+   bar from the data and never assumes the session end; a day whose data ends before 15:10
+   (special sessions) exits on its last bar. Every intraday report states this cutoff.
+
 ## Disclosure
 
 Before commit, two diagnostics displayed holdout data (RELIANCE's latest daily close;

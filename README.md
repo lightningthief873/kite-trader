@@ -8,7 +8,7 @@ only. `CLAUDE.md` holds the hard trading rules. Three tracks share the infrastru
 |---|---|---|---|---|
 | Intraday | MIS, flat by 10:30 | `kite_trader/` (engine, scanners, strategies) | `config/settings.yaml` | Research finished: **no setup beat costs** over 2 years (tag `intraday-research-v1`) |
 | Weekly | CNC delivery, flat every week | `kite_trader/weekly/` | `config/weekly.yaml` | Research done: **no strategy reaches Rs 100/week out-of-sample**; all three lose money after charges |
-| Battery | research only (no orders) | `kite_trader/research/battery/` | `config/battery.yaml` | Data pipeline built; pre-registration pending (`docs/PREREGISTRATION.md`, DRAFT) |
+| Battery | research only (no orders) | `kite_trader/research/battery/` | `config/battery.yaml` | Pre-registered (`docs/PREREGISTRATION.md`, commit "pre-registration" + 15:10 amendment); data pipeline built, no results yet |
 
 Nothing here trades real money unless `mode: LIVE` is set in `config/settings.yaml`
 **and** `--live` is passed on the command line (and `LIVE` is typed at the prompt). The
@@ -359,8 +359,8 @@ verdict, cost hurdles, stress, grid and walk-forward detail) plus the CSVs.
 
 Research only: no order code. The track will compare classic technical rules, quant
 factor strategies, NIFTY and random entries under one cost model. The rules and pass
-gates are pre-registered in `docs/PREREGISTRATION.md` before any results. That file is
-still a DRAFT until the commit named "pre-registration".
+gates are pre-registered in `docs/PREREGISTRATION.md` (commit "pre-registration"),
+before any results. Later additions are labelled post-hoc.
 
 **Holdout.** Daily data from 2025-01-01, and the last 9 months of 1-minute data, are
 locked. Research code reads data only through `kite_trader/research/battery/data.py`
@@ -438,7 +438,11 @@ only. The run takes about 30 s, using polars and one process per symbol.
   listed as thin days and not counted as missing; research code should skip them.
 - **The 1-minute session length changed.** The minute data has 375 bars a day
   (09:15-15:29) up to 2026-07-31. From 2026-08-03, most symbols have 360 (09:15-15:14).
-  Intraday code must take each day's last bar from the data, not assume 15:29.
+  This is NSE's Closing Auction Session for F&O stocks: from 2026-08-03 their
+  continuous trading ends at 15:15, while non-F&O stocks trade until 15:30. Every
+  intraday exit and forward-return horizon therefore ends at **15:10 for all stocks**
+  (`intraday.exit_cutoff` in `battery.yaml`, a pre-results amendment). Intraday code
+  reads each day's last continuous bar from the data (`fastio.exit_bars`).
 - **Split flags.** The flags are mostly not splits. They are jumps after gaps in Kite's
   pre-listing history (e.g. 360ONE, CGPOWER) and unadjusted corporate actions. Flagged
   stocks are ineligible for 252 days.

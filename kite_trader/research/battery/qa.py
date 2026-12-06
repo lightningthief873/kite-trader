@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from kite_trader.research.battery.universe import (
+    CLOSING_AUCTION_NOTE,
     PRICE_ONLY_NOTE,
     SURVIVORSHIP_NOTE,
     UniverseMatrix,
@@ -246,6 +247,7 @@ def render(q: QAInputs) -> str:  # noqa: PLR0912, PLR0915 - linear report
     a("")
     a(f"- {SURVIVORSHIP_NOTE}")
     a(f"- {PRICE_ONLY_NOTE}")
+    a(f"- {CLOSING_AUCTION_NOTE}")
     a("- Split detector: an overnight move differing from the calendar index's by more than")
     a("  the configured threshold. Kite back-adjusts splits/bonuses (none seen in the cache),")
     a("  so flags are mostly demergers, unadjusted actions or genuine shocks. A flagged stock")

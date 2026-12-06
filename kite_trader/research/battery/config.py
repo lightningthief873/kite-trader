@@ -9,7 +9,7 @@ test fails if the yaml drifts from the document.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -140,6 +140,22 @@ class BatteryDataSettings(_Model):
         return self
 
 
+class IntradayRules(_Model):
+    """Intraday exits and forward-return horizons end at ``exit_cutoff`` for every stock
+    (pre-results amendment, docs/PREREGISTRATION.md). From 2026-08-03 NSE runs a closing
+    auction for F&O stocks (continuous trading ends 15:15 for them, 15:30 for the rest);
+    15:10 is inside continuous trading for both. A day whose data ends earlier (special
+    sessions) exits on its last continuous bar, read from the data."""
+
+    exit_cutoff: time = time(15, 10)
+
+    @model_validator(mode="after")
+    def _within_session(self) -> IntradayRules:
+        if not time(9, 15) < self.exit_cutoff <= time(15, 15):
+            raise ValueError("exit_cutoff must be after 09:15 and no later than 15:15")
+        return self
+
+
 class BatterySettings(_Model):
     periods: Periods = Periods()
     holdout: HoldoutSettings = HoldoutSettings()
@@ -149,6 +165,7 @@ class BatterySettings(_Model):
     random_baseline: RandomBaseline = RandomBaseline()
     gates: Gates = Gates()
     data: BatteryDataSettings = BatteryDataSettings()
+    intraday: IntradayRules = IntradayRules()
     output_dir: Path = Path("journal/battery")
 
     @model_validator(mode="after")

@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from datetime import date
+from datetime import date, time
 from pathlib import Path
 
 import numpy as np
@@ -148,6 +148,28 @@ def resample(minute: pl.DataFrame, minutes: int) -> pl.DataFrame:
         )
         .rename({"bar": "ts"})
         .sort("ts")
+    )
+
+
+def session_bars(bars: pl.DataFrame, minutes: int, cutoff: time) -> pl.DataFrame:
+    """Coarse bars that END at or before ``cutoff`` (bar start + ``minutes``). With
+    cutoff 15:10 and 5-minute bars the last kept bar is 15:05-15:10. Bars after a day's
+    last continuous bar do not exist in the data (closing auction prints are not 1-minute
+    candles), so nothing beyond the data is ever assumed."""
+    end = pl.col("ts").dt.offset_by(f"{minutes}m")
+    limit = pl.col("ts").dt.date().dt.combine(cutoff, time_unit="us").dt.replace_time_zone(IST_TZ)
+    return bars.filter(end <= limit)
+
+
+def exit_bars(bars: pl.DataFrame, minutes: int, cutoff: time) -> pl.DataFrame:
+    """One row per day: the bar whose close is the intraday exit / horizon end, i.e. the
+    last bar ending at or before ``cutoff``, or the day's last bar in the data if the
+    session ended earlier (read from the data, never assumed)."""
+    kept = session_bars(bars, minutes, cutoff)
+    return (
+        kept.group_by(pl.col("ts").dt.date().alias("date"), maintain_order=True)
+        .agg(pl.all().sort_by("ts").last())
+        .sort("date")
     )
 
 
