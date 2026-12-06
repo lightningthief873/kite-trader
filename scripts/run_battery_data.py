@@ -74,6 +74,8 @@ from kite_trader.research.battery.universe import (  # noqa: E402
     ResolvedUniverse,
     load_index_csv,
     resolve_universe,
+    segment_start,
+    universe_symbols,
 )
 from kite_trader.utils.clock import now_ist  # noqa: E402
 from kite_trader.weekly.data import DailyDownloader, DailyStore  # noqa: E402
@@ -85,7 +87,7 @@ def _progress(msg: str) -> None:
 
 def universe_from_dump(cfg: BatterySettings, dump: Mapping[str, Instrument]) -> ResolvedUniverse:
     constituents = load_index_csv(resolve_path(cfg.data.constituents_csv))
-    return resolve_universe(constituents, dump, cfg.data.series)
+    return resolve_universe(constituents, dump, cfg.data.series, cfg.data.universe.exclude)
 
 
 def download(cfg: BatterySettings, args: argparse.Namespace) -> int:  # noqa: PLR0912
@@ -158,16 +160,9 @@ def download(cfg: BatterySettings, args: argparse.Namespace) -> int:  # noqa: PL
 def qa(cfg: BatterySettings, args: argparse.Namespace) -> int:
     settings = load_settings(args.settings)
     dump = latest_cached_dump(resolve_path(settings.data.cache_dir))
-    if dump:
-        uni = universe_from_dump(cfg, dump)
-    else:  # no dump cached: take the CSV at face value
-        cons = load_index_csv(resolve_path(cfg.data.constituents_csv))
-        keep = set(cfg.data.series)
-        uni = ResolvedUniverse(
-            [],
-            {c.symbol: c.symbol for c in cons if c.series in keep},
-            {c.symbol: f"series {c.series}" for c in cons if c.series not in keep},
-        )
+    uni = universe_symbols(
+        resolve_path(cfg.data.constituents_csv), dump, cfg.data.series, cfg.data.universe.exclude
+    )
     symbols = sorted(uni.kite_symbols)
     minute_store = HistoryStore(resolve_path(cfg.data.history_dir))
     latest = latest_minute_overall(minute_store, symbols)
@@ -177,7 +172,11 @@ def qa(cfg: BatterySettings, args: argparse.Namespace) -> int:
 
     print(f"QA over {len(symbols)} symbols (workers={w or 'auto'}) ...")
     calendar = data.daily_dates(cfg.data.calendar_index)
-    dates = data.daily_dates_many(symbols, workers=w)
+    raw_dates = data.daily_dates_many(symbols, workers=w)
+    gap = cfg.data.universe.trim_gap_days
+    cut = {s: segment_start(ds, calendar, gap) for s, ds in raw_dates.items()}
+    dates = {s: ds[cut[s] :] for s, ds in raw_dates.items()}
+    trimmed = {s: (raw_dates[s][0], dates[s][0], cut[s]) for s in symbols if cut[s]}
     keys = [i.key for i in cfg.data.indices]
     idx_dates = data.daily_dates_many(keys)
     counts = data.minute_day_counts(symbols, workers=w)
@@ -211,6 +210,8 @@ def qa(cfg: BatterySettings, args: argparse.Namespace) -> int:
         tier_labels=labels,
         thin=thin,
         sessions=session_segments(session),
+        trimmed=trimmed,
+        trim_gap_days=gap,
     )
     md = write_report(q, args.out or resolve_path(cfg.output_dir))
     print(f"Wrote {md}")

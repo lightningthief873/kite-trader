@@ -215,6 +215,9 @@ class QAInputs:
     thin: Mapping[date, float] = field(default_factory=dict)
     sessions: Sequence[tuple[date, date, int]] = ()
     notes: list[str] = field(default_factory=list)
+    # symbol -> (raw first date, trimmed first date, bars dropped): last-segment trimming
+    trimmed: Mapping[str, tuple[date, date, int]] = field(default_factory=dict)
+    trim_gap_days: int = 0
 
 
 def _end_time(n: int) -> str:
@@ -265,6 +268,22 @@ def render(q: QAInputs) -> str:  # noqa: PLR0912, PLR0915 - linear report
         if k != sym:
             a(f"- {sym} trades on Kite as {k} (cache file named {sym})")
     a("")
+    if q.trim_gap_days:
+        a("## Trimmed histories (last contiguous segment)")
+        a("")
+        a(
+            f"Each stock keeps only its last contiguous daily segment: bars before its most "
+            f"recent gap of >= {q.trim_gap_days} missing {q.calendar_index} trading days are "
+            f"dropped (pre-listing junk, long suspensions). {len(q.trimmed)} stocks trimmed; "
+            "coverage, eligibility and split flags below use the trimmed histories."
+        )
+        a("")
+        if q.trimmed:
+            a("| symbol | raw first | trimmed first | bars dropped |")
+            a("|---|---|---|---:|")
+            for sym, (raw, new, dropped) in sorted(q.trimmed.items()):
+                a(f"| {sym} | {raw} | {new} | {dropped} |")
+            a("")
     a("## Benchmarks (daily, price-only)")
     a("")
     a("| index | first | last | bars | missing days |")

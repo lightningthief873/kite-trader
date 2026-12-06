@@ -9,6 +9,12 @@ Prices, volumes and anything derived from them (returns, indicators, eligibility
 flags) are guarded. The only unguarded accessors are ``daily_dates`` and
 ``minute_day_counts``: METADATA (which dates exist, minutes per date) for the data QA
 report's coverage tables. They never return a price or a volume.
+
+Data cleaning (pre-results amendment 2): every daily read keeps only the stock's LAST
+contiguous segment (``universe.last_segment``: everything before its most recent gap of
+>= ``data.universe.trim_gap_days`` missing calendar-index days is dropped), so eligibility
+counts history from the trimmed start. Excluded symbols are removed when the universe is
+resolved (``universe.resolve_universe``).
 """
 
 from __future__ import annotations
@@ -31,6 +37,7 @@ from kite_trader.research.battery.universe import (
     StockEligibility,
     UniverseMatrix,
     assemble,
+    last_segment,
     stock_eligibility,
 )
 from kite_trader.utils.clock import to_ist
@@ -69,6 +76,19 @@ class BatteryData:
         self.guard = guard
         self.daily_store = daily_store
         self.minute_store = minute_store
+        self._calendar: list[date] | None = None
+
+    def calendar(self) -> list[date]:
+        """Trading dates of the calendar index (metadata: dates only)."""
+        if self._calendar is None:
+            self._calendar = fastio.read_dates(
+                self.daily_store.path(self.guard.cfg.data.calendar_index)
+            )
+        return self._calendar
+
+    @property
+    def trim_gap(self) -> int:
+        return self.guard.cfg.data.universe.trim_gap_days
 
     # ------------------------------------------------------------------ daily (guarded)
 
@@ -91,7 +111,8 @@ class BatteryData:
         no data in the range are left out. Raises ``HoldoutLockedError`` for the holdout."""
         start, end = self.daily_range(start, end)
         syms = list(dict.fromkeys(symbols))
-        jobs = [(self.daily_store.path(s), start, end) for s in syms]
+        cal = self.calendar() if self.trim_gap else []
+        jobs = [(self.daily_store.path(s), start, end, cal, self.trim_gap) for s in syms]
         bars = fastio.parallel_map(_read_bars_job, jobs, workers)
         return {s: b for s, b in zip(syms, bars, strict=True) if len(b.dates)}
 
@@ -108,7 +129,7 @@ class BatteryData:
         in-sample period). Raises ``HoldoutLockedError`` if ``end`` is in the holdout."""
         start, end = self.daily_range(start, end)
         stocks = self.daily_bars(symbols, start, end, workers=workers)
-        index = fastio.read_daily_bars(self.daily_store.path(index_symbol), start, end)
+        index = fastio.read_daily_bars(self.daily_store.path(index_symbol), start, end)  # no gaps
         return DailyPanel(stocks, index, self.daily_store.tick_sizes())
 
     def universe(
@@ -128,8 +149,9 @@ class BatteryData:
                 f"no {d.calendar_index} candles for {start}..{end}: download the indices first"
             )
         gaps = index_gaps(index)
+        cal = self.calendar() if self.trim_gap else []
         jobs = [
-            _EligJob(s, self.daily_store.path(s), start, end, gaps, self.guard.cfg)
+            _EligJob(s, self.daily_store.path(s), start, end, gaps, self.guard.cfg, cal)
             for s in dict.fromkeys(symbols)
         ]
         stocks = [e for e in fastio.parallel_map(_eligibility_job, jobs, workers) if e]
@@ -191,8 +213,9 @@ def _minute_counts_job(job: tuple[Path, str]) -> dict[date, int]:
     return fastio.minute_day_counts(*job)
 
 
-def _read_bars_job(job: tuple[Path, date, date]) -> Bars:
-    return fastio.read_daily_bars(*job)
+def _read_bars_job(job: tuple[Path, date, date, list[date], int]) -> Bars:
+    path, start, end, cal, gap = job
+    return last_segment(fastio.read_daily_bars(path, start, end), cal, gap)
 
 
 @dataclass(frozen=True)
@@ -203,10 +226,15 @@ class _EligJob:
     end: date
     index_gap: dict[date, float]
     cfg: BatterySettings
+    calendar: list[date]
 
 
 def _eligibility_job(job: _EligJob) -> StockEligibility | None:
-    bars = fastio.read_daily_bars(job.path, job.start, job.end)
+    bars = last_segment(
+        fastio.read_daily_bars(job.path, job.start, job.end),
+        job.calendar,
+        job.cfg.data.universe.trim_gap_days,
+    )
     if not len(bars.dates):
         return None
     return stock_eligibility(

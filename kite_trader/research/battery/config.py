@@ -119,6 +119,11 @@ class UniverseRules(_Model):
     split_gap_pct: Decimal = Field(default=Decimal("30"), gt=0)  # |stock - index| overnight
     split_lookback_days: int = Field(default=252, ge=0)  # ineligible this long after a flag
     top_liquid_n: int = Field(default=200, ge=1)  # less-biased subset: top N by liquidity
+    # Data cleaning (pre-results amendment 2): keep only each stock's last contiguous daily
+    # segment (drop everything before its most recent gap of >= trim_gap_days missing
+    # calendar days; 0 = off), and leave out broken series entirely (symbol -> reason).
+    trim_gap_days: int = Field(default=20, ge=0)
+    exclude: dict[str, str] = Field(default_factory=dict)
 
 
 class BatteryDataSettings(_Model):

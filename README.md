@@ -377,6 +377,17 @@ eligible on a date, using data up to that date only, if it has:
 - no split-detector flag in the last 252 days,
 - a liquidity tier from its 60-day median traded value.
 
+**Data cleaning** (amendment 2 in `docs/PREREGISTRATION.md`):
+- Every daily read keeps only the stock's last contiguous segment. Bars before its most
+  recent gap of at least 20 missing NIFTY 500 trading days are dropped. This removes
+  pre-listing junk, such as the bars that DELHIVERY, MEDANTA and SBICARD have years
+  before their listings. It also drops history before long suspensions, which costs
+  GALLANTT, JWL and FORCEMOT years of data. QA lists every trimmed stock.
+- PRIVISCL is excluded (`data.universe.exclude`).
+- Zero-volume bars are not tradable: no rule fires on them and nothing fills on them.
+- Layer 1 drops, and lists, any forward return beyond +/-50% (daily) or +/-20%
+  (intraday) that the index does not explain.
+
 A second, less-biased universe is the top 200 eligible stocks by liquidity, chosen
 date by date.
 
@@ -443,9 +454,11 @@ only. The run takes about 30 s, using polars and one process per symbol.
   intraday exit and forward-return horizon therefore ends at **15:10 for all stocks**
   (`intraday.exit_cutoff` in `battery.yaml`, a pre-results amendment). Intraday code
   reads each day's last continuous bar from the data (`fastio.exit_bars`).
-- **Split flags.** The flags are mostly not splits. They are jumps after gaps in Kite's
-  pre-listing history (e.g. 360ONE, CGPOWER) and unadjusted corporate actions. Flagged
-  stocks are ineligible for 252 days.
+- **Split flags.** Before cleaning there were 45 in-sample flags, and most were not
+  splits. They were jumps after gaps in Kite's pre-listing history (e.g. 360ONE,
+  DELHIVERY) and PRIVISCL's broken series. After trimming and the PRIVISCL exclusion,
+  12 remain: unadjusted corporate actions and demergers (e.g. TATACHEM, NMDC, ABREL).
+  Flagged stocks are ineligible for 252 days.
 
 ### Modules (`kite_trader/research/battery/`)
 
@@ -458,6 +471,55 @@ only. The run takes about 30 s, using polars and one process per symbol.
 | `fastio.py` | polars readers, 1-min to 5/15-min resampler, 1-min stop/target ordering, multiprocessing |
 | `download.py` | Index lookup, download plan (size/ETA), resumable 1-minute downloader |
 | `qa.py` | Data QA report |
+| `indicators.py` | Causal indicators: EMA, MACD, RSI, ATR, Bollinger, Stochastic, CCI, %R, ADX, Supertrend, PSAR |
+| `rules.py` | Layer 1 rule library: 27 pre-registered rules, one function each, `RULES` registry |
+| `stats.py` | Day-clustered SE, Benjamini-Hochberg / Bonferroni, matched random-entry baseline |
+| `layer1.py` | Signal battery: per-symbol forward returns, cost hurdle, eligibility, test rows, gate |
+| `layer1_report.py` | `events.parquet`, `results.csv`, heatmaps, `report.md` |
+
+## Battery Layer 1: classic-rule signal battery
+
+```powershell
+.venv\Scripts\python scripts\run_battery_layer1.py --offline                 # everything
+.venv\Scripts\python scripts\run_battery_layer1.py --timeframe daily --offline
+.venv\Scripts\python scripts\run_battery_layer1.py --rules rsi14_30_70,engulfing --offline  # partial
+```
+
+The run is in-sample only, with the holdout locked; this script has no unlock flag.
+Each rule event at bar t is entered at the open of bar t+1. The forward return is
+measured in the trade direction:
+- **Daily (CNC):** 2010-2024, horizons of 1, 5, 10 and 20 days.
+- **Intraday (MIS):** 5-minute bars, signals closing between 09:30 and 14:30, horizons
+  of 15, 30 and 60 minutes and to the 15:10 cutoff.
+
+**Net return** is the forward return minus a cost hurdle. The hurdle is round-trip
+charges plus 2 x slippage, for a Rs 10,000 position (the Rs 1,00,000 tier).
+
+**Random baseline.** Each test is compared with 200 random draws. A draw picks the same
+number of random eligible stocks on the same dates (and, intraday, in the same 30-minute
+bucket), with the same long/short mix.
+
+**Statistics:**
+- day-clustered standard errors,
+- Benjamini-Hochberg and Bonferroni corrections across every rule x timeframe x horizon
+  test,
+- net mean per year (daily) or month (intraday),
+- splits by liquidity tier, NIFTY regime, side and the top-200 subset.
+
+The pre-registered signal gate decides each verdict. The run takes about 15 minutes on
+8 cores. Outputs go to `journal/battery/layer1_<timestamp>/`:
+- `report.md`,
+- `results.csv` (one row per test),
+- `verdicts.csv`,
+- `events.parquet`,
+- `heatmap_daily.png` and `heatmap_intraday.png`.
+
+**Intraday data limits.** The daily cache after 2024 is the daily holdout, so intraday
+eligibility and liquidity use:
+- the daily cache up to 2024-12-31,
+- then daily bars built from the 1-minute data.
+
+The regime and split reference use NIFTY 50, because NIFTY 500 has no 1-minute data.
 
 ## Risks (read before using real money)
 

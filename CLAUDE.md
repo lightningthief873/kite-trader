@@ -80,6 +80,12 @@ pydantic model). Pre-registration: `docs/PREREGISTRATION.md`. The old
   the last 252 days, a liquidity tier (60-day median traded value). Survivorship bias is
   stated in every report; results are also reported for the top-200-by-liquidity subset.
   Kite index data is price-only (no dividends): say so in every report.
+- Data cleaning (pre-registration amendment 2, applied in `BatteryData` / Layer 1): each
+  daily history is trimmed to its last contiguous segment (drop everything before the
+  latest gap of >= 20 missing NIFTY 500 days); PRIVISCL excluded (`data.universe.exclude`);
+  zero-volume bars are not tradable (no signal, no fill; returns entering or exiting on
+  one are dropped); Layer 1 drops and lists forward returns beyond +/-50% daily / +/-20%
+  intraday that the index does not explain.
 - Intraday battery runs on 5-minute bars (resampled from 1-minute, anchored at 09:15);
   1-minute data is used only to order a stop and target hit inside one 5-minute bar.
   Every intraday exit and forward-return horizon ends at 15:10 IST for ALL stocks
@@ -87,6 +93,11 @@ pydantic model). Pre-registration: `docs/PREREGISTRATION.md`. The old
   continuous trading at 15:15). Read each day's last continuous bar from the data
   (`fastio.exit_bars`), never assume the session end.
   Data pipeline + QA: `scripts/run_battery_data.py` (`download`, `qa`).
+- Layer 1 signal battery: `scripts/run_battery_layer1.py` (rules in `battery/rules.py`,
+  one function per pre-registered rule, causal indicators only; engine `battery/layer1.py`).
+  Intraday eligibility/liquidity use daily bars built from 1-minute data after 2024 (the
+  daily cache from 2025 is daily holdout); intraday regime/split reference = NIFTY 50.
+  A `--rules` subset is a partial run: its FDR correction is not the pre-registered one.
 - Pre-registration is committed BEFORE any results: rule list, strategy list (textbook
   parameters, no tuning in Layer 1) and the pass gates below. Anything added after that
   commit is labelled "post-hoc".

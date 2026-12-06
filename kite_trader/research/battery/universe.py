@@ -110,12 +110,20 @@ class ResolvedUniverse:
 
 
 def resolve_universe(
-    constituents: Sequence[Constituent], dump: Mapping[str, Instrument], series: Sequence[str]
+    constituents: Sequence[Constituent],
+    dump: Mapping[str, Instrument],
+    series: Sequence[str],
+    exclude: Mapping[str, str] | None = None,
 ) -> ResolvedUniverse:
-    """Match constituents to the NSE instrument dump (EQ rows, keyed by tradingsymbol)."""
+    """Match constituents to the NSE instrument dump (EQ rows, keyed by tradingsymbol).
+    ``exclude``: symbol -> reason, left out entirely (broken series)."""
     keep = {s.upper() for s in series}
+    excl = {k.upper(): v for k, v in (exclude or {}).items()}
     out = ResolvedUniverse([])
     for c in constituents:
+        if c.symbol in excl:
+            out.rejected[c.symbol] = f"excluded: {excl[c.symbol]}"
+            continue
         if c.series not in keep:
             out.rejected[c.symbol] = f"series {c.series} not in {sorted(keep)}"
             continue
@@ -250,3 +258,46 @@ def assemble(
         top_n_mask(mtv, eligible, top_n),
         flags,
     )
+
+
+def universe_symbols(
+    csv_path: Path,
+    dump: Mapping[str, Instrument],
+    series: Sequence[str],
+    exclude: Mapping[str, str] | None = None,
+) -> ResolvedUniverse:
+    """The battery universe from an instrument dump; with no dump (offline, nothing
+    cached), the CSV's symbols of the kept series are taken at face value."""
+    constituents = load_index_csv(csv_path)
+    if dump:
+        return resolve_universe(constituents, dump, series, exclude)
+    keep = {s.upper() for s in series}
+    excl = {k.upper(): v for k, v in (exclude or {}).items()}
+    out = ResolvedUniverse([])
+    for c in constituents:
+        if c.symbol in excl:
+            out.rejected[c.symbol] = f"excluded: {excl[c.symbol]}"
+        elif c.series in keep:
+            out.kite_symbols[c.symbol] = c.symbol
+        else:
+            out.rejected[c.symbol] = f"series {c.series}"
+    return out
+
+
+def last_segment(bars: Bars, calendar: Sequence[date], min_gap: int) -> Bars:
+    """``bars`` from the start of their last contiguous segment: everything before the
+    most recent gap of >= ``min_gap`` calendar trading days missing between two
+    consecutive bars is dropped (pre-listing junk, long suspensions). Dates not in the
+    calendar are ignored for the gap count. ``min_gap`` 0 = unchanged."""
+    start = segment_start(list(bars.dates), calendar, min_gap)
+    return Bars(*(a[start:] for a in bars)) if start else bars  # type: ignore[arg-type]
+
+
+def segment_start(dates: Sequence[date], calendar: Sequence[date], min_gap: int) -> int:
+    """Index of the first date of the last contiguous segment (see ``last_segment``)."""
+    if min_gap <= 0 or len(dates) < 2:
+        return 0
+    cal = list(calendar)
+    pos = np.array([bisect.bisect_left(cal, d) for d in dates], dtype=np.int64)
+    gaps = np.flatnonzero(pos[1:] - pos[:-1] - 1 >= min_gap)
+    return int(gaps[-1]) + 1 if len(gaps) else 0

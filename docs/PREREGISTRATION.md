@@ -104,7 +104,8 @@ Any rule or strategy added after this commit is labelled "post-hoc".
 ## Pre-results amendments
 
 Each amendment is committed after the "pre-registration" commit and before any battery or
-tournament result exists.
+tournament result exists, unless its timing disclosure says otherwise. No amendment
+changes a gate.
 
 1. **Intraday exit cutoff 15:10 (2026-12-06).** From 2026-08-03 NSE runs a Closing
    Auction Session for F&O stocks: their continuous trading ends at 15:15, while non-F&O
@@ -113,6 +114,34 @@ tournament result exists.
    "to the exit cutoff" horizon end there. Intraday code reads each day's last continuous
    bar from the data and never assumes the session end; a day whose data ends before 15:10
    (special sessions) exits on its last bar. Every intraday report states this cutoff.
+
+2. **Data cleaning (2026-12-06).** Reason: the data QA report
+   (`journal/battery/data_qa.md`) showed broken series that would put impossible returns
+   into every test: junk bars years before a listing followed by a jump (e.g. DELHIVERY,
+   MEDANTA, STARHEALTH, SBICARD, COHANCE, MAZDOCK, RAINBOW, HOMEFIRST, 360ONE), PRIVISCL's
+   repeated alternating +100% / -50% overnight moves, and zero-volume days on which
+   nothing can trade. From this amendment on, all battery and tournament code applies:
+   - **Last contiguous segment.** Each stock's daily history is trimmed to its last
+     contiguous segment: everything before its most recent gap of >= 20 missing trading
+     days (against the NIFTY 500 calendar) is dropped (`data.universe.trim_gap_days`).
+     The 252-day history rule counts from the trimmed start. Note this also drops
+     genuine history before long suspensions (QA lists every trimmed stock).
+   - **PRIVISCL excluded** from the universe entirely (`data.universe.exclude`).
+   - **Zero-volume bars are not tradable.** No rule may fire on them, no entry or exit
+     fills on them, and a forward return whose entry or exit bar has zero volume is
+     dropped (for rule events and random-baseline candidates alike).
+   - **Sanity guard (Layer 1).** A forward return beyond +/-50% (daily) or +/-20%
+     (intraday) that the index does not explain over the same window (|stock - index|
+     also beyond the limit, or no index bar; NIFTY 500 daily, NIFTY 50 intraday since
+     NIFTY 500 has no 1-minute data) is dropped and counted, from events and the random
+     baseline alike, and every dropped event is listed in the report.
+
+   Timing disclosure: this amendment was adopted after a first Layer 1 in-sample run
+   had been produced on the uncleaned data (2026-12-06, not committed; no rule passed
+   the signal gate). The cleaning rules come from the data QA findings above, not from
+   any rule's results, and none of the gates, rules, horizons or costs change. No
+   holdout data was used. That run's report is kept in `journal/battery/` for
+   comparison; Layer 1 results are reported on the cleaned data from now on.
 
 ## Disclosure
 

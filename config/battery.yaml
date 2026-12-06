@@ -78,6 +78,12 @@ data:
     split_gap_pct: 30             # overnight move differing from NIFTY 500's by > 30% = flag
     split_lookback_days: 252      # ineligible for 252 trading days from a flag
     top_liquid_n: 200             # less-biased subset: top 200 by 60-day median traded value
+    # Data cleaning (pre-results amendment 2, docs/PREREGISTRATION.md):
+    trim_gap_days: 20             # keep only the last contiguous daily segment: drop all
+                                  # bars before the latest gap of >= 20 missing trading days
+                                  # (vs the calendar index); removes pre-listing junk
+    exclude:                      # broken series, left out of the universe entirely
+      PRIVISCL: "repeated alternating +100% / -50% overnight moves (broken series)"
   workers: 0                      # processes for per-symbol work (0 = CPU count)
 
 intraday:
