@@ -5,8 +5,9 @@ Layout under ``backtest.history_dir`` (default data/history/):
     day/<SYMBOL>.parquet               daily candles
     minute/<SYMBOL>/<YYYY-MM>.parquet  1-minute candles, one file per calendar month
 
-Resumable: a month whose last day is in the past is final and never re-downloaded; the
-current month is refreshed. One month of minute data is a single request (Kite allows
+Resumable: a month file written AFTER the month ended is final and never re-downloaded
+(``month_file_complete``); the current month, and a month cached while it was still
+running, are refetched. One month of minute data is a single request (Kite allows
 60 days per minute request). Requests go through the broker's historical rate limiter
 (3/s), so 100 symbols x ~5 months ~= 3 minutes the first time, seconds afterwards.
 """
@@ -82,6 +83,16 @@ def months(start: date, end: date) -> list[tuple[date, date]]:
         out.append((cur, nxt - timedelta(days=1)))
         cur = nxt
     return out
+
+
+def month_file_complete(path: Path, month_end: date) -> bool:
+    """A cached month is complete only if it was written after the month ended. A file
+    written mid-month (refreshing the current month) is partial and must be refetched
+    once the month is over, even though the month itself is then in the past."""
+    if not path.exists():
+        return False
+    written = datetime.fromtimestamp(path.stat().st_mtime, tz=IST).date()
+    return written > month_end
 
 
 def candles_to_df(candles: Sequence[Candle]) -> pd.DataFrame:
@@ -241,8 +252,7 @@ class HistoryDownloader:
         for m_start, m_end in months(start, last):
             assert (m_end - m_start).days + 1 <= MAX_DAYS_PER_REQUEST["minute"]
             path = self.store.minute_path(inst.tradingsymbol, m_start)
-            final = m_end < today
-            if path.exists() and final:
+            if m_end < today and month_file_complete(path, m_end):
                 summary.skipped_files += 1
                 continue
             frm = datetime.combine(m_start, time(9, 0), tzinfo=IST)

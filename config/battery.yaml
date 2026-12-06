@@ -54,4 +54,30 @@ gates:                            # must match docs/PREREGISTRATION.md
     min_excess_cagr_pct: 2        # vs NIFTY 500, after all costs
     random_percentile: 95         # must beat the 95th percentile of the random strategies
 
+data:
+  constituents_csv: data/static/nifty500.csv   # official niftyindices ind_nifty500list.csv
+  series: [EQ, BE]                # REIT units (series RR) are not stocks: excluded
+  daily_dir: data/history/daily   # shared with the weekly track (already-cached symbols skip)
+  history_dir: data/history       # 1-minute cache: minute/<SYMBOL>/<YYYY-MM>.parquet
+  history_start: "2010-01-01"     # or the listing date, whichever is later
+  minute_months: 24               # 1-minute history to fetch (Kite went back >= 2 years)
+  calendar_index: "NIFTY 500"     # master trading calendar and split-detector reference
+  # Benchmarks. Kite index data is PRICE-ONLY (no dividends); the strategies are
+  # price-only too, so comparisons are like for like. Factor indices are used if present
+  # in the instrument dump (matched by pattern on the normalised symbol / name).
+  indices:
+    - {key: "NIFTY 50",  instrument_token: 256265, patterns: ["^NIFTY50$"]}
+    - {key: "NIFTY 500", instrument_token: 268041, patterns: ["^NIFTY500$"]}
+    - {key: "NIFTY200 MOMENTUM 30",       patterns: ["^NIFTY200MOM[A-Z]*30$"]}
+    - {key: "NIFTY100 LOW VOLATILITY 30", patterns: ["^NIFTY100LO[A-Z]*VOL[A-Z]*30$"]}
+    - {key: "NIFTY ALPHA 50",             patterns: ["^NIFTYALPHA50$"]}
+    - {key: "NIFTY200 QUALITY 30",        patterns: ["^NIFTY200QU?A?L[A-Z]*30$"]}
+  universe:                       # point-in-time eligibility on each date
+    min_history_days: 252         # trading days of history through that date
+    min_price: 20                 # close >= Rs 20
+    split_gap_pct: 30             # overnight move differing from NIFTY 500's by > 30% = flag
+    split_lookback_days: 252      # ineligible for 252 trading days from a flag
+    top_liquid_n: 200             # less-biased subset: top 200 by 60-day median traded value
+  workers: 0                      # processes for per-symbol work (0 = CPU count)
+
 output_dir: journal/battery

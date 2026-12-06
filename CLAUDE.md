@@ -70,6 +70,19 @@ pydantic model). Pre-registration: `docs/PREREGISTRATION.md`. The old
   listed in `holdout.unlock_scripts` (reserved for the final holdout evaluation, Prompt 4;
   empty until then) and appends a JSON line (timestamp, git commit, script) to
   `logs/holdout_unlocks.log`. Never add other scripts to that list, never bypass the layer.
+- Data reads of prices/volumes (and anything derived: returns, indicators, eligibility,
+  split flags) go through `BatteryData` only. The sole unguarded accessors are
+  `daily_dates` / `minute_day_counts`: date/count METADATA for the data QA coverage tables.
+  Never print or inspect holdout prices, not even in ad-hoc diagnostics.
+- Universe: current NIFTY 500 (`data/static/nifty500.csv`, official niftyindices CSV),
+  series EQ + BE (REITs excluded). Point-in-time eligibility on each date (data through
+  that date): >= 252 trading days of history, close >= Rs 20, no split-detector flag in
+  the last 252 days, a liquidity tier (60-day median traded value). Survivorship bias is
+  stated in every report; results are also reported for the top-200-by-liquidity subset.
+  Kite index data is price-only (no dividends): say so in every report.
+- Intraday battery runs on 5-minute bars (resampled from 1-minute, anchored at 09:15);
+  1-minute data is used only to order a stop and target hit inside one 5-minute bar.
+  Data pipeline + QA: `scripts/run_battery_data.py` (`download`, `qa`).
 - Pre-registration is committed BEFORE any results: rule list, strategy list (textbook
   parameters, no tuning in Layer 1) and the pass gates below. Anything added after that
   commit is labelled "post-hoc".

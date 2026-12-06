@@ -1,5 +1,6 @@
 """Typed ``config/battery.yaml``: periods (in-sample / holdout), capital tiers, slippage,
-benchmark, random baselines and the pre-registered pass gates.
+benchmark, random baselines, the pre-registered pass gates and the data pipeline
+(universe, caches, benchmark indices, eligibility rules).
 
 The gates mirror docs/PREREGISTRATION.md. Changing a gate after the pre-registration
 commit makes every later result post-hoc; ``PREREGISTERED_GATES`` pins the values so a
@@ -92,6 +93,53 @@ class Gates(_Model):
     strategy: StrategyGate = StrategyGate()
 
 
+class IndexSpec(_Model):
+    """A benchmark index. ``key`` names the cache file; the Kite instrument is found by
+    ``instrument_token`` if the dump has it, else by the first ``patterns`` regex that
+    matches the dump's tradingsymbol or name (uppercase, spaces and punctuation removed).
+    Indices absent from the dump are reported and skipped."""
+
+    key: str
+    instrument_token: int | None = None
+    patterns: list[str] = Field(default_factory=list)
+
+
+def _default_indices() -> list[IndexSpec]:
+    return [
+        IndexSpec(key="NIFTY 50", instrument_token=256265, patterns=["^NIFTY50$"]),
+        IndexSpec(key="NIFTY 500", instrument_token=268041, patterns=["^NIFTY500$"]),
+    ]
+
+
+class UniverseRules(_Model):
+    """Point-in-time eligibility of a stock on a date (using data through that date)."""
+
+    min_history_days: int = Field(default=252, ge=1)  # trading days of history
+    min_price: Decimal = Decimal("20")  # close >= Rs 20
+    split_gap_pct: Decimal = Field(default=Decimal("30"), gt=0)  # |stock - index| overnight
+    split_lookback_days: int = Field(default=252, ge=0)  # ineligible this long after a flag
+    top_liquid_n: int = Field(default=200, ge=1)  # less-biased subset: top N by liquidity
+
+
+class BatteryDataSettings(_Model):
+    constituents_csv: Path = Path("data/static/nifty500.csv")  # official niftyindices CSV
+    series: list[str] = Field(default_factory=lambda: ["EQ", "BE"])  # REITs (RR) excluded
+    daily_dir: Path = Path("data/history/daily")  # shared with the weekly track
+    history_dir: Path = Path("data/history")  # minute/<SYMBOL>/<YYYY-MM>.parquet
+    history_start: date = date(2010, 1, 1)
+    minute_months: int = Field(default=24, ge=1)  # how far back to fetch 1-minute data
+    calendar_index: str = "NIFTY 500"  # master trading calendar + split-detector reference
+    indices: list[IndexSpec] = Field(default_factory=_default_indices)
+    universe: UniverseRules = UniverseRules()
+    workers: int = Field(default=0, ge=0)  # processes for per-symbol work; 0 = cpu count
+
+    @model_validator(mode="after")
+    def _calendar(self) -> BatteryDataSettings:
+        if self.calendar_index not in {i.key for i in self.indices}:
+            raise ValueError(f"calendar_index {self.calendar_index!r} must be one of indices")
+        return self
+
+
 class BatterySettings(_Model):
     periods: Periods = Periods()
     holdout: HoldoutSettings = HoldoutSettings()
@@ -100,6 +148,7 @@ class BatterySettings(_Model):
     benchmark: BenchmarkSettings = BenchmarkSettings()
     random_baseline: RandomBaseline = RandomBaseline()
     gates: Gates = Gates()
+    data: BatteryDataSettings = BatteryDataSettings()
     output_dir: Path = Path("journal/battery")
 
     @model_validator(mode="after")

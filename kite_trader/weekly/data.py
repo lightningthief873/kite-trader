@@ -81,12 +81,33 @@ class DailyStore:
         return self.root / "instruments.csv"
 
     def save_instruments(self, instruments: Iterable[Instrument]) -> None:
+        """Merge into instruments.csv (rows for other symbols are kept: the weekly and
+        battery tracks share this directory with different universes)."""
         self.root.mkdir(parents=True, exist_ok=True)
-        with self.instruments_path.open("w", newline="", encoding="utf-8") as fh:
+        rows: dict[str, list[str]] = {}
+        if self.instruments_path.exists():
+            with self.instruments_path.open(newline="", encoding="utf-8") as fh:
+                for r in csv.DictReader(fh):
+                    rows[r["tradingsymbol"]] = [
+                        r["instrument_token"],
+                        r["tradingsymbol"],
+                        r["exchange"],
+                        r["tick_size"],
+                    ]
+        for i in instruments:
+            rows[i.tradingsymbol] = [
+                str(i.instrument_token),
+                i.tradingsymbol,
+                i.exchange,
+                str(i.tick_size),
+            ]
+        tmp = self.instruments_path.with_suffix(".tmp")
+        with tmp.open("w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["instrument_token", "tradingsymbol", "exchange", "tick_size"])
-            for i in instruments:
-                w.writerow([i.instrument_token, i.tradingsymbol, i.exchange, i.tick_size])
+            for sym in sorted(rows):
+                w.writerow(rows[sym])
+        tmp.replace(self.instruments_path)
 
     def tick_sizes(self) -> dict[str, Decimal]:
         if not self.instruments_path.exists():
@@ -286,25 +307,40 @@ class GapFlag:
     index_gap_pct: float  # NIFTY open vs previous close (0 if unknown)
 
 
-def overnight_gap_flags(panel: DailyPanel, threshold_pct: float) -> list[GapFlag]:
-    """Overnight moves whose difference from NIFTY's exceeds ``threshold_pct``."""
-    idx_gap = {
+def index_gaps(index: Bars) -> dict[date, float]:
+    """Index overnight move (open vs previous close, %) by date."""
+    return {
         d: (o / pc - 1) * 100
-        for d, o, pc in zip(
-            panel.index.dates[1:], panel.index.open[1:], panel.index.close[:-1], strict=True
-        )
+        for d, o, pc in zip(index.dates[1:], index.open[1:], index.close[:-1], strict=True)
         if pc > 0
     }
-    flags: list[GapFlag] = []
-    for sym, b in panel.stocks.items():
-        if len(b.dates) < 2:
-            continue
-        with np.errstate(divide="ignore", invalid="ignore"):
-            gaps = (b.open[1:] / b.close[:-1] - 1) * 100
-        for d, g in zip(b.dates[1:], gaps, strict=True):
-            ig = idx_gap.get(d, 0.0)
-            if np.isfinite(g) and abs(g - ig) > threshold_pct:
-                flags.append(GapFlag(sym, d, round(float(g), 2), round(float(ig), 2)))
+
+
+def symbol_gap_flags(
+    symbol: str, b: Bars, idx_gap: Mapping[date, float], threshold_pct: float
+) -> list[GapFlag]:
+    """One stock's overnight moves differing from the index's by more than ``threshold_pct``
+    (the split / unadjusted-corporate-action detector)."""
+    if len(b.dates) < 2:
+        return []
+    with np.errstate(divide="ignore", invalid="ignore"):
+        gaps = (b.open[1:] / b.close[:-1] - 1) * 100
+    out: list[GapFlag] = []
+    for d, g in zip(b.dates[1:], gaps, strict=True):
+        ig = idx_gap.get(d, 0.0)
+        if np.isfinite(g) and abs(g - ig) > threshold_pct:
+            out.append(GapFlag(symbol, d, round(float(g), 2), round(float(ig), 2)))
+    return out
+
+
+def overnight_gap_flags(panel: DailyPanel, threshold_pct: float) -> list[GapFlag]:
+    """Overnight moves whose difference from NIFTY's exceeds ``threshold_pct``."""
+    idx_gap = index_gaps(panel.index)
+    flags = [
+        f
+        for sym, b in panel.stocks.items()
+        for f in symbol_gap_flags(sym, b, idx_gap, threshold_pct)
+    ]
     return sorted(flags, key=lambda f: (f.day, f.symbol))
 
 

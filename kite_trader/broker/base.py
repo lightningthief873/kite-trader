@@ -95,6 +95,10 @@ class Broker(ABC):
         """Tradable cash-equity (EQ) instruments of ``exchange``."""
 
     # ---- orders ------------------------------------------------------------
+    def get_index_instruments(self, exchange: str = "NSE") -> list[Instrument]:
+        """Index instruments (segment INDICES) of ``exchange``: data only, not tradable."""
+        raise NotImplementedError(f"{type(self).__name__} has no index instrument list")
+
     @abstractmethod
     def place_order(self, request: OrderRequest) -> str:
         """Place an order and return its order id."""

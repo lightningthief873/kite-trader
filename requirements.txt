@@ -8,6 +8,7 @@ pydantic>=2.7
 tzdata>=2024.1        # Windows has no system tz database; zoneinfo needs this
 pyarrow>=15.0         # Parquet history cache for backtests
 matplotlib>=3.8       # backtest equity curve PNG
+polars>=1.0           # battery track: fast Parquet reads, 1-min -> 5/15-min resampling
 
 # Dev / quality
 pytest>=8.0

@@ -95,3 +95,9 @@ class InstrumentStore:
         files = sorted(self._dir.glob(f"instruments_{self._exchange}_*.csv"))
         for old in files[: -self._keep_days]:
             old.unlink(missing_ok=True)
+
+
+def latest_cached_dump(cache_dir: Path, exchange: str = "NSE") -> dict[str, Instrument]:
+    """The most recent cached dump by tradingsymbol (offline use); empty if none."""
+    files = sorted(cache_dir.glob(f"instruments_{exchange}_*.csv"))
+    return {i.tradingsymbol: i for i in InstrumentStore._read(files[-1])} if files else {}

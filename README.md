@@ -1,13 +1,14 @@
 # kite-trader
 
 Personal equity trading and research system for Zerodha Kite Connect, for my own money
-only. `CLAUDE.md` holds the hard trading rules. Two tracks share the infrastructure
+only. `CLAUDE.md` holds the hard trading rules. Three tracks share the infrastructure
 (login, broker, rate limiter, logging, journal, holiday calendar):
 
 | Track | Product | Code | Config | Status |
 |---|---|---|---|---|
 | Intraday | MIS, flat by 10:30 | `kite_trader/` (engine, scanners, strategies) | `config/settings.yaml` | Research finished: **no setup beat costs** over 2 years (tag `intraday-research-v1`) |
 | Weekly | CNC delivery, flat every week | `kite_trader/weekly/` | `config/weekly.yaml` | Research done: **no strategy reaches Rs 100/week out-of-sample**; all three lose money after charges |
+| Battery | research only (no orders) | `kite_trader/research/battery/` | `config/battery.yaml` | Data pipeline built; pre-registration pending (`docs/PREREGISTRATION.md`, DRAFT) |
 
 Nothing here trades real money unless `mode: LIVE` is set in `config/settings.yaml`
 **and** `--live` is passed on the command line (and `LIVE` is typed at the prompt). The
@@ -24,6 +25,7 @@ weekly track has no live order path at all yet: it is backtest/research only.
   [daily paper routine](#daily-paper-routine-task-scheduler), [weekly review](#weekly-review-and-going-live)
 - Weekly track: [overview](#weekly-track-cnc-flat-every-week), [download](#1-download-daily-history),
   [backtest](#2-backtest), [robustness](#3-robustness-study), [results so far](#weekly-research-results-2026-12-06)
+- Battery track: [data pipeline](#battery-research-track-data-pipeline)
 - [Risks](#risks-read-before-using-real-money)
 - [Development](#development)
 
@@ -353,6 +355,106 @@ verdict, cost hurdles, stress, grid and walk-forward detail) plus the CSVs.
   enter after Monday).
 - Even weekly NIFTY buy-and-sell loses money once delivery charges are paid every week.
 
+## Battery research track: data pipeline
+
+Research only: no order code. The track will compare classic technical rules, quant
+factor strategies, NIFTY and random entries under one cost model. The rules and pass
+gates are pre-registered in `docs/PREREGISTRATION.md` before any results. That file is
+still a DRAFT until the commit named "pre-registration".
+
+**Holdout.** Daily data from 2025-01-01, and the last 9 months of 1-minute data, are
+locked. Research code reads data only through `kite_trader/research/battery/data.py`
+(`BatteryData`), which raises `HoldoutLockedError` for holdout dates. Only the final
+evaluation script may unlock it, and each unlock is logged to `logs/holdout_unlocks.log`.
+
+**Universe.** Today's NIFTY 500 from `data/static/nifty500.csv`, the official
+niftyindices `ind_nifty500list.csv`. Refresh it from niftyindices.com when the index
+rebalances. Series EQ and BE are kept; a BE stock may trade on Kite as `SYMBOL-BE`, and
+its file is still named `SYMBOL`. The 3 REITs (series RR) are excluded. A stock is
+eligible on a date, using data up to that date only, if it has:
+- at least 252 trading days of history,
+- a close of at least Rs 20,
+- no split-detector flag in the last 252 days,
+- a liquidity tier from its 60-day median traded value.
+
+A second, less-biased universe is the top 200 eligible stocks by liquidity, chosen
+date by date.
+
+**Benchmarks.** NIFTY 50, NIFTY 500, and whichever of these factor indices the Kite
+INDICES dump has: Nifty200 Momentum 30, Nifty100 Low Volatility 30, Nifty Alpha 50,
+Nifty200 Quality 30. Matching patterns are in `battery.yaml` (`data.indices`); set
+`instrument_token` to pin one. Kite index data is price-only, with no dividends.
+
+### 1. Download (needs today's login: `scripts/login.py`)
+
+```powershell
+# What will be fetched: requests, MB, ETA (fetches only the instrument lists)
+.venv\Scripts\python scripts\run_battery_data.py download --plan-only
+
+# Everything: daily from 2010 + 1-minute for the last 24 months
+.venv\Scripts\python scripts\run_battery_data.py download
+
+# One part only, or a different minute depth
+.venv\Scripts\python scripts\run_battery_data.py download --daily-only
+.venv\Scripts\python scripts\run_battery_data.py download --minute-only --minute-months 24
+```
+
+- **Daily** candles go to `data/history/daily/<SYMBOL>.parquet`, shared with the weekly
+  track. Symbols already up to date are skipped, so the 200 NIFTY 200 symbols cost
+  nothing. A new symbol takes 4 requests (2000 days each).
+- **1-minute** candles go to `data/history/minute/<SYMBOL>/<YYYY-MM>.parquet`, one
+  request per symbol-month (Kite's limit is 60 days per minute request), through the
+  3 req/s limiter. A month written after it ended is final and skipped. The current
+  month, and any month cached while it was still running, is fetched again.
+- **First full run (estimate):** about 300 new symbols x 4 daily requests, plus about
+  400 symbols x 25 months of minute data, comes to roughly 11,000 requests. At 3 req/s
+  that is at least 1 hour, and about 1.5-2 GB on disk. `--plan-only` prints the exact
+  numbers.
+- Resumable: Ctrl+C is safe, because files are written atomically. Rerun to continue.
+  Failed symbols are listed; rerun to retry them.
+
+### 2. Data QA (offline)
+
+```powershell
+.venv\Scripts\python scripts\run_battery_data.py qa
+.venv\Scripts\python scripts\run_battery_data.py qa --workers 1   # no multiprocessing
+```
+
+This writes `journal/battery/data_qa.md`, plus `data_qa_daily.csv`,
+`data_qa_minute.csv` and `eligibility_by_year.csv`. The report covers:
+- coverage per symbol (first and last date, bars, missing days),
+- benchmark coverage,
+- thin special-session days,
+- the 1-minute session length over time,
+- zero-volume days, split flags, and eligible stocks per year by liquidity tier.
+
+Coverage uses dates only. Every figure derived from prices covers the in-sample period
+only. The run takes about 30 s, using polars and one process per symbol.
+
+### What the data looks like (QA on the cache, 2026-12-06)
+
+- **Special sessions.** Saturday budget days and Diwali Muhurat sessions show up in
+  Kite's NIFTY history, but only 2-4% of stocks have a bar on those days. They are
+  listed as thin days and not counted as missing; research code should skip them.
+- **The 1-minute session length changed.** The minute data has 375 bars a day
+  (09:15-15:29) up to 2026-07-31. From 2026-08-03, most symbols have 360 (09:15-15:14).
+  Intraday code must take each day's last bar from the data, not assume 15:29.
+- **Split flags.** The flags are mostly not splits. They are jumps after gaps in Kite's
+  pre-listing history (e.g. 360ONE, CGPOWER) and unadjusted corporate actions. Flagged
+  stocks are ineligible for 252 days.
+
+### Modules (`kite_trader/research/battery/`)
+
+| Module | Purpose |
+|---|---|
+| `config.py` | Typed `config/battery.yaml`: periods, capital tiers, slippage, gates, `data:` |
+| `holdout.py` | `HoldoutGuard`: blocks holdout dates; audited unlock for the final script only |
+| `data.py` | `BatteryData`, the only data access: guarded daily/intraday reads, universe |
+| `universe.py` | NIFTY 500 CSV, instrument resolution, point-in-time eligibility, top-N subset |
+| `fastio.py` | polars readers, 1-min to 5/15-min resampler, 1-min stop/target ordering, multiprocessing |
+| `download.py` | Index lookup, download plan (size/ETA), resumable 1-minute downloader |
+| `qa.py` | Data QA report |
+
 ## Risks (read before using real money)
 
 **Trading risk**
@@ -379,9 +481,17 @@ verdict, cost hurdles, stress, grid and walk-forward detail) plus the CSVs.
 
 **Backtest and data risk**
 
-- **Survivorship bias.** Both tracks apply today's index list (NIFTY 100 / NIFTY 200) to
-  the past. Companies that were dropped, merged or delisted, mostly losers, are missing.
-  Results are optimistic.
+- **Survivorship bias.** All tracks apply today's index list (NIFTY 100 / 200 / 500) to
+  the past. Companies that were dropped, merged or delisted, mostly losers, are missing,
+  and today's members appear for years before they were big enough to join the index.
+  Results are optimistic. The battery also reports the top-200-by-liquidity subset,
+  which is less biased but not free of the bias.
+- **Price-only benchmarks.** Kite's index history has no dividends, and the strategies
+  are price-only too. The comparison is like for like, but both understate total return
+  by the dividend yield (about 1-1.5% a year for NIFTY).
+- **Intraday data quirks.** 1-minute history covers about 2 years. The session length
+  changed in August 2026 (see the battery QA), BE-series stocks cannot be traded MIS, and
+  sparse pre-listing bars create false jumps (caught by the split detector).
 - **Corporate actions.** Kite does not document whether historical data is adjusted.
   Splits and bonuses appear adjusted; demergers do not (e.g. SIEMENS -34.7% on
   2025-04-07, VEDL -28.5% on 2026-04-30). Overnight moves more than 35 points away from

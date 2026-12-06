@@ -288,6 +288,23 @@ class KiteBroker(Broker):
             if r.get("instrument_type") == "EQ" and r.get("segment") == exchange
         ]
 
+    def get_index_instruments(self, exchange: str = "NSE") -> list[Instrument]:
+        rows: list[dict[str, Any]] = self._call(
+            EndpointType.OTHER, "instruments", lambda: self._kite.instruments(exchange)
+        )
+        return [
+            Instrument(
+                instrument_token=int(r["instrument_token"]),
+                tradingsymbol=r["tradingsymbol"],
+                exchange=r["exchange"],
+                tick_size=Decimal(str(r["tick_size"])),
+                lot_size=int(r["lot_size"]) or 1,
+                name=r.get("name") or "",
+            )
+            for r in rows
+            if r.get("segment") == "INDICES"
+        ]
+
     def get_historical(
         self, instrument_token: int, from_dt: datetime, to_dt: datetime, interval: str
     ) -> list[Candle]:
