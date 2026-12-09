@@ -85,6 +85,13 @@ data:
     exclude:                      # broken series, left out of the universe entirely
       PRIVISCL: "repeated alternating +100% / -50% overnight moves (broken series)"
   workers: 0                      # processes for per-symbol work (0 = CPU count)
+  # Robustness universe (pre-unlock amendment 3, docs/PREREGISTRATION.md): run ALONGSIDE the
+  # pre-registered universe above, never instead of it. Select with --constituents KEY.
+  dated_constituents:
+    - key: nifty500_2024-12-31
+      constituents_csv: data/static/nifty500_2024-12-31.csv
+      as_of: 2024-12-31
+      source: "reconstructed from NSE Indices press releases; see data/static/nifty500_2024-12-31.md"
 
 intraday:
   # Pre-results amendment (docs/PREREGISTRATION.md): from 2026-08-03 NSE runs a Closing

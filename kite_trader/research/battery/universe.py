@@ -75,6 +75,7 @@ class Constituent:
     series: str
     name: str = ""
     industry: str = ""
+    isin: str = field(default="", compare=False)
 
 
 def load_index_csv(path: Path) -> list[Constituent]:
@@ -96,7 +97,11 @@ def load_index_csv(path: Path) -> list[Constituent]:
             out.setdefault(
                 sym,
                 Constituent(
-                    sym, get("series").upper() or "EQ", get("company name"), get("industry")
+                    sym,
+                    get("series").upper() or "EQ",
+                    get("company name"),
+                    get("industry"),
+                    get("isin code").upper(),
                 ),
             )
     return list(out.values())
@@ -301,3 +306,53 @@ def segment_start(dates: Sequence[date], calendar: Sequence[date], min_gap: int)
     pos = np.array([bisect.bisect_left(cal, d) for d in dates], dtype=np.int64)
     gaps = np.flatnonzero(pos[1:] - pos[:-1] - 1 >= min_gap)
     return int(gaps[-1]) + 1 if len(gaps) else 0
+
+
+@dataclass
+class DatedUniverse:
+    """A dated constituent list (e.g. NIFTY 500 as of the holdout start) resolved against
+    today's instrument dump. Constituents absent from the dump are GAPS (delisted, merged,
+    or renamed without an ISIN match); they are reported, never silently dropped."""
+
+    resolved: ResolvedUniverse
+    renamed: dict[str, str] = field(default_factory=dict)  # old NSE symbol -> today's symbol
+    gaps: dict[str, str] = field(default_factory=dict)  # NSE symbol -> reason
+
+    @property
+    def symbols(self) -> list[str]:
+        """Cache keys (today's NSE symbols) of the resolved members."""
+        return sorted(
+            {*self.resolved.kite_symbols} - set(self.renamed) | set(self.renamed.values())
+        )
+
+
+def resolve_dated_universe(
+    constituents: Sequence[Constituent],
+    dump: Mapping[str, Instrument],
+    series: Sequence[str],
+    *,
+    current: Sequence[Constituent] = (),
+    exclude: Mapping[str, str] | None = None,
+) -> DatedUniverse:
+    """Resolve a dated list. A symbol missing from today's dump is mapped to today's
+    symbol when its ISIN appears in ``current`` (today's official list) under another
+    symbol that IS in the dump (an ISIN-confirmed rename); otherwise it is a gap."""
+    by_isin = {c.isin: c.symbol for c in current if c.isin}
+    res = resolve_universe(constituents, dump, series, exclude)
+    out = DatedUniverse(res)
+    for c in constituents:
+        why = res.rejected.get(c.symbol)
+        if why is None or not why.startswith("not in today's instrument dump"):
+            continue
+        new = by_isin.get(c.isin)
+        if new and new != c.symbol and new in dump:
+            del res.rejected[c.symbol]
+            res.instruments.append(replace(dump[new], tradingsymbol=new))
+            res.kite_symbols[c.symbol] = new
+            out.renamed[c.symbol] = new
+        else:
+            out.gaps[c.symbol] = (
+                f"{c.name or c.symbol} (ISIN {c.isin or '?'}): not in today's Kite instrument "
+                "dump (delisted, merged or renamed); no data, left out"
+            )
+    return out

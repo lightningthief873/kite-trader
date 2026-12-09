@@ -143,6 +143,51 @@ changes a gate.
    holdout data was used. That run's report is kept in `journal/battery/` for
    comparison; Layer 1 results are reported on the cleaned data from now on.
 
+3. **Pre-unlock: dated-universe robustness run and a second holdout benchmark
+   (2026-12-09).** The pre-registered universe is today's NIFTY 500. A list fixed after the
+   holdout period has begun favours stocks that went on to do well. This amendment adds
+   a robustness run next to the pre-registered one. It does not replace it.
+   - **Dated universe.** The robustness universe is the NIFTY 500 as it stood at the
+     holdout start, after the changes effective 2024-12-31
+     (`data/static/nifty500_2024-12-31.csv`, key `nifty500_2024-12-31` in
+     `data.dated_constituents`).
+     - It was rebuilt from NSE Indices press releases and two archived official lists
+       (2024-02-07 and 2025-06-16).
+     - Every change is listed with its effective date and source in
+       `data/static/nifty500_2024-12-31.md`.
+     - A forward rebuild (Feb 2024 plus changes) and a backward rebuild (Jun 2025 minus
+       changes) agree on all 500 companies.
+     - The universe rules (exclusions, point-in-time eligibility, liquidity tiers,
+       top-200 subset) are unchanged and apply to this list too.
+   - **Gaps.** Members missing from today's Kite instrument dump are matched to today's
+     symbol only when the same ISIN is in today's official list (an ISIN-confirmed
+     rename). The rest are gaps.
+     - Gaps have no data. They are left out, never filled in, and every report on this
+       universe lists them with name and ISIN.
+     - There are 6 gaps as of the 2026-12-06 dump: GSPL, GUJGASLTD, ISEC, JBCHEPHARM,
+       PEL, RAJESHEXPO.
+   - **Survivors.** Survivors are the Layer 2 rows that pass strategy gates (a)-(d) in
+     the in-sample tournament on the pre-registered universe. A holdout run of a
+     survivor is not a new search: no survivor is added, dropped or re-parameterised
+     after the holdout is unlocked.
+   - **Final report.** The final holdout report gives each survivor, on both universes
+     (pre-registered and dated):
+     - holdout excess return vs NIFTY 500;
+     - holdout excess return vs Nifty200 Momentum 30 (price index, Kite's series;
+       CAGR only, because of the factor-index glitches).
+
+     The dated universe shows how much of a result comes from the universe choice. The
+     momentum index shows whether a survivor beats a cheap investable momentum product.
+   - **Gates unchanged.** Gate (e) is still holdout excess vs NIFTY 500 on the
+     pre-registered universe. The dated-universe figures and the Nifty200 Momentum 30
+     comparison are reported for every survivor but are not gates. A survivor that
+     passes (e) but fails either comparison is reported as such, not removed.
+
+   Timing disclosure: this amendment was adopted after the Layer 2 in-sample results
+   (`journal/battery/layer2_*`), and committed before any holdout unlock or holdout run.
+   The dated list was rebuilt from index announcements only, not from any price data. No
+   holdout data was used.
+
 ## Disclosure
 
 Before commit, two diagnostics displayed holdout data (RELIANCE's latest daily close;

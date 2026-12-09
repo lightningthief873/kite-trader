@@ -8,7 +8,7 @@ only. `CLAUDE.md` holds the hard trading rules. Three tracks share the infrastru
 |---|---|---|---|---|
 | Intraday | MIS, flat by 10:30 | `kite_trader/` (engine, scanners, strategies) | `config/settings.yaml` | Research finished: **no setup beat costs** over 2 years (tag `intraday-research-v1`) |
 | Weekly | CNC delivery, flat every week | `kite_trader/weekly/` | `config/weekly.yaml` | Research done: **no strategy reaches Rs 100/week out-of-sample**; all three lose money after charges |
-| Battery | research only (no orders) | `kite_trader/research/battery/` | `config/battery.yaml` | Pre-registered (`docs/PREREGISTRATION.md`, commit "pre-registration" + 15:10 amendment); data pipeline built, no results yet |
+| Battery | research only (no orders) | `kite_trader/research/battery/` | `config/battery.yaml` | Pre-registered (`docs/PREREGISTRATION.md`, commit "pre-registration" + 15:10 amendment); Layer 1 + Layer 2 in-sample results; holdout untouched |
 
 Nothing here trades real money unless `mode: LIVE` is set in `config/settings.yaml`
 **and** `--live` is passed on the command line (and `LIVE` is typed at the prompt). The
@@ -476,6 +476,11 @@ only. The run takes about 30 s, using polars and one process per symbol.
 | `stats.py` | Day-clustered SE, Benjamini-Hochberg / Bonferroni, matched random-entry baseline |
 | `layer1.py` | Signal battery: per-symbol forward returns, cost hurdle, eligibility, test rows, gate |
 | `layer1_report.py` | `events.parquet`, `results.csv`, heatmaps, `report.md` |
+| `portfolio.py` | Layer 2 engine: candidate trades -> capital-tier slots, fills, costs, equity, metrics |
+| `strategies.py` | Swing / intraday rule wrappers, event proxy, quant ranking and monthly simulator |
+| `baselines.py` | Matched random strategies, index buy-and-hold, walk-forward |
+| `tournament.py` | Layer 2 data assembly, parallel strategy jobs with ETA, leaderboard and gates |
+| `tournament_report.py` | `leaderboard.csv`, equity small multiples, cost-wall chart, `report.md` |
 
 ## Battery Layer 1: classic-rule signal battery
 
@@ -520,6 +525,35 @@ eligibility and liquidity use:
 - then daily bars built from the 1-minute data.
 
 The regime and split reference use NIFTY 50, because NIFTY 500 has no 1-minute data.
+
+## Battery Layer 2: strategy tournament
+
+```powershell
+.venv\Scripts\python scripts\run_battery_tournament.py --offline                    # everything (~70 min, 8 cores)
+.venv\Scripts\python scripts\run_battery_tournament.py --families quant --offline
+.venv\Scripts\python scripts\run_battery_tournament.py --tiers 100000 --draws 20 --offline   # quick look
+```
+
+Every pre-registered strategy at every capital tier, net of charges and slippage:
+- the 53 classic-rule wrappers (27 daily swing CNC, 26 intraday 5-minute MIS),
+- 4 quant factors x market filter x keep-buffer,
+- the post_results_drift proxy.
+
+Each is compared with NIFTY 50 / NIFTY 500 / factor-index buy-and-hold and with 200 random
+strategies matched on trade count, holding periods, product and tier. Daily strategies run
+on the full universe and on the point-in-time top 200 by liquidity. Holdout locked: gate
+(e) is never evaluated. Outputs in `journal/battery/layer2_<timestamp>/`: `leaderboard.csv`,
+`report.md`, `equity_daily.png`, `equity_intraday.png`, `cost_wall.png`,
+`equity_curves.parquet`.
+
+First in-sample run (2026-12-09, `layer2_20261209_001206`):
+- **Classic wrappers and the event proxy fail everywhere.** Gross returns are about zero,
+  and costs make them strongly negative (daily -6% to -32%/yr, intraday -60% to -98%/yr).
+- **Quant: 49 of 128 rows pass gates (a)-(d).** All are momentum_12_1 variants,
+  momentum_lowvol_combo (mostly at the larger tiers) or high_52w (at the larger tiers).
+  momentum_12_1 nets 33-44% CAGR vs NIFTY 500's 11.4%, also on the top-200 subset (28-37%).
+- **These rows are not a pass.** They are in-sample, survivorship-biased (today's NIFTY 500
+  is full of past momentum winners), and gate (e) is still pending.
 
 ## Risks (read before using real money)
 

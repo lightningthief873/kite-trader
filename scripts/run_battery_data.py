@@ -73,6 +73,7 @@ from kite_trader.research.battery.qa import (  # noqa: E402
 from kite_trader.research.battery.universe import (  # noqa: E402
     ResolvedUniverse,
     load_index_csv,
+    resolve_dated_universe,
     resolve_universe,
     segment_start,
     universe_symbols,
@@ -85,9 +86,29 @@ def _progress(msg: str) -> None:
     print(f"  {msg:<70}", end="\r", flush=True)
 
 
-def universe_from_dump(cfg: BatterySettings, dump: Mapping[str, Instrument]) -> ResolvedUniverse:
-    constituents = load_index_csv(resolve_path(cfg.data.constituents_csv))
-    return resolve_universe(constituents, dump, cfg.data.series, cfg.data.universe.exclude)
+def universe_from_dump(
+    cfg: BatterySettings, dump: Mapping[str, Instrument], dated_key: str | None = None
+) -> ResolvedUniverse:
+    """The pre-registered universe, plus (``dated_key``) a dated robustness list's members
+    resolved by symbol or ISIN-confirmed rename; its gaps are printed by the caller."""
+    current = load_index_csv(resolve_path(cfg.data.constituents_csv))
+    if not dated_key:
+        return resolve_universe(current, dump, cfg.data.series, cfg.data.universe.exclude)
+    dated = next((d for d in cfg.data.dated_constituents if d.key == dated_key), None)
+    if dated is None:
+        raise KeyError(f"--constituents {dated_key!r} not in data.dated_constituents")
+    du = resolve_dated_universe(
+        load_index_csv(resolve_path(dated.constituents_csv)),
+        dump,
+        cfg.data.series,
+        current=current,
+        exclude=cfg.data.universe.exclude,
+    )
+    for old, new in sorted(du.renamed.items()):
+        print(f"  {old}: renamed to {new} (same ISIN)")
+    for sym, why in sorted(du.gaps.items()):
+        print(f"  GAP {sym}: {why}")
+    return du.resolved
 
 
 def download(cfg: BatterySettings, args: argparse.Namespace) -> int:  # noqa: PLR0912
@@ -97,7 +118,7 @@ def download(cfg: BatterySettings, args: argparse.Namespace) -> int:  # noqa: PL
     today = now_ist().date()
     try:
         dump = InstrumentStore(broker, resolve_path(settings.data.cache_dir)).by_symbol()
-        uni = universe_from_dump(cfg, dump)
+        uni = universe_from_dump(cfg, dump, args.constituents)
         idx = resolve_indices(cfg.data.indices, broker.get_index_instruments("NSE"))
         print(f"Universe: {len(uni.instruments)} stocks resolved")
         for sym, why in sorted(uni.rejected.items()):
@@ -225,6 +246,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("download", help="download universe + benchmarks (needs a token)")
+    d.add_argument(
+        "--constituents",
+        help="download a dated robustness universe from data.dated_constituents instead",
+    )
     d.add_argument("--plan-only", action="store_true", help="print size and ETA, then stop")
     only = d.add_mutually_exclusive_group()
     only.add_argument("--daily-only", action="store_true")

@@ -98,6 +98,21 @@ pydantic model). Pre-registration: `docs/PREREGISTRATION.md`. The old
   Intraday eligibility/liquidity use daily bars built from 1-minute data after 2024 (the
   daily cache from 2025 is daily holdout); intraday regime/split reference = NIFTY 50.
   A `--rules` subset is a partial run: its FDR correction is not the pre-registered one.
+- Layer 2 tournament: `scripts/run_battery_tournament.py` (`--families classic|quant|event|all`,
+  `--tiers`, `--universe nifty500|top200|both`). Engine `battery/portfolio.py` (candidate
+  trades -> equal-weight slots, whole shares, tick-rounded fills, float charges mirroring
+  `round_trip` and tested against it), strategies `battery/strategies.py`, random strategies
+  and walk-forward `battery/baselines.py`, orchestration `battery/tournament.py`. Daily
+  backtests trade 2011-01-03 .. 2024-12-31; intraday benchmark = NIFTY 50 (no NIFTY 500
+  1-minute data); intraday exits at 15:10 (amendment 1); gate (e) is never evaluated here.
+  The no-buffer quant variants are post-hoc. Kite's factor-index series have glitches
+  (reported automatically): use their CAGR only, not their volatility or drawdown.
+- Dated-universe robustness run (pre-unlock amendment 3): NIFTY 500 as of 2024-12-31
+  (`data/static/nifty500_2024-12-31.csv`, reconstruction log next to it), selected with
+  `--constituents nifty500_2024-12-31` on the download and tournament scripts. It runs
+  ALONGSIDE the pre-registered universe, never instead. Members missing from today's Kite
+  dump are ISIN-matched renames or listed gaps. The final holdout report shows, per
+  survivor, excess vs NIFTY 500 AND vs Nifty200 Momentum 30; neither comparison is a gate.
 - Pre-registration is committed BEFORE any results: rule list, strategy list (textbook
   parameters, no tuning in Layer 1) and the pass gates below. Anything added after that
   commit is labelled "post-hoc".

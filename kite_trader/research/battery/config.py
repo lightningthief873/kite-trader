@@ -126,6 +126,16 @@ class UniverseRules(_Model):
     exclude: dict[str, str] = Field(default_factory=dict)
 
 
+class DatedConstituents(_Model):
+    """A dated constituent list for a robustness universe (pre-unlock amendment 3):
+    official-format CSV, the date it represents, and how it was obtained."""
+
+    key: str  # label in reports, e.g. "nifty500_2024-12-31"
+    constituents_csv: Path
+    as_of: date
+    source: str = ""  # provenance (reconstruction log)
+
+
 class BatteryDataSettings(_Model):
     constituents_csv: Path = Path("data/static/nifty500.csv")  # official niftyindices CSV
     series: list[str] = Field(default_factory=lambda: ["EQ", "BE"])  # REITs (RR) excluded
@@ -137,6 +147,9 @@ class BatteryDataSettings(_Model):
     indices: list[IndexSpec] = Field(default_factory=_default_indices)
     universe: UniverseRules = UniverseRules()
     workers: int = Field(default=0, ge=0)  # processes for per-symbol work; 0 = cpu count
+    # Robustness universes (pre-unlock amendment 3): evaluated ALONGSIDE the pre-registered
+    # universe (constituents_csv above), never instead of it.
+    dated_constituents: list[DatedConstituents] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _calendar(self) -> BatteryDataSettings:

@@ -55,6 +55,7 @@ from kite_trader.research.battery.universe import (
     assemble,
     liquidity_tiers,
     load_index_csv,
+    resolve_dated_universe,
     resolve_universe,
     stock_eligibility,
     top_n_mask,
@@ -132,6 +133,52 @@ def test_load_index_csv_and_resolution(tmp_path: Path) -> None:
     ]
     assert u.kite_symbols["BETA"] == "BETA-BE" and u.instruments[1].tick_size == D("0.01")
     assert "series RR" in u.rejected["REIT1"] and "dump" in u.rejected["GONE"]
+
+
+def test_resolve_dated_universe_renames_by_isin_and_lists_gaps() -> None:
+    dated = [
+        Constituent("ALPHA", "EQ", "Alpha Ltd.", isin="INE000A"),
+        Constituent("OLDNAME", "EQ", "Renamed Ltd.", isin="INE000B"),  # renamed since
+        Constituent("DELISTED", "EQ", "Delisted Ltd.", isin="INE000C"),
+        Constituent("ORPHAN", "EQ", "Orphan Ltd.", isin="INE000D"),  # ISIN not in today's list
+        Constituent("BROKEN", "EQ", "Broken Ltd.", isin="INE000E"),
+    ]
+    current = [
+        Constituent("ALPHA", "EQ", isin="INE000A"),
+        Constituent("NEWNAME", "EQ", isin="INE000B"),
+        Constituent("ELSEWHERE", "EQ", isin="INE000D"),  # in today's list but not in the dump
+    ]
+    dump = {
+        "ALPHA": Instrument(1, "ALPHA"),
+        "NEWNAME": Instrument(2, "NEWNAME"),
+        "BROKEN": Instrument(5, "BROKEN"),
+    }
+    du = resolve_dated_universe(
+        dated, dump, ["EQ", "BE"], current=current, exclude={"BROKEN": "broken series"}
+    )
+    assert du.renamed == {"OLDNAME": "NEWNAME"}
+    assert du.symbols == ["ALPHA", "NEWNAME"]  # cache keys = today's symbols
+    assert {i.tradingsymbol: i.instrument_token for i in du.resolved.instruments} == {
+        "ALPHA": 1,
+        "NEWNAME": 2,
+    }
+    assert sorted(du.gaps) == ["DELISTED", "ORPHAN"]
+    assert "INE000C" in du.gaps["DELISTED"] and "Delisted Ltd." in du.gaps["DELISTED"]
+    # an excluded stock is a config exclusion, not a data gap
+    assert "BROKEN" in du.resolved.rejected and "BROKEN" not in du.gaps
+    assert "OLDNAME" not in du.resolved.rejected
+
+
+def test_dated_constituents_csv_is_consistent() -> None:
+    """The committed Dec-2024 list: 500 unique companies, ISIN on every row, EQ/BE only,
+    and wired into config/battery.yaml."""
+    cfg = load_battery_settings(ROOT / "config" / "battery.yaml")
+    (d,) = [d for d in cfg.data.dated_constituents if d.key == "nifty500_2024-12-31"]
+    assert d.as_of == date(2024, 12, 31)
+    rows = load_index_csv(ROOT / d.constituents_csv)
+    assert len(rows) == 500 and len({r.isin for r in rows}) == 500
+    assert all(r.isin.startswith("INE") for r in rows)
+    assert {r.series for r in rows} <= {"EQ", "BE"}
 
 
 # ------------------------------------------------------------------ eligibility
