@@ -12,9 +12,9 @@ periods:
     holdout_months: 9             # the last 9 months of minute data; the rest is in-sample
 
 holdout:
-  # Scripts allowed to run with --unlock-holdout (project-relative). Leave empty until
-  # the final holdout-evaluation script (Prompt 4) exists; everything else is refused.
-  unlock_scripts: []
+  # Scripts allowed to run with --unlock-holdout (project-relative): ONLY the final
+  # holdout-evaluation script (Prompt 4). Never add another; everything else is refused.
+  unlock_scripts: [scripts/run_battery_holdout.py]
   audit_log: logs/holdout_unlocks.log   # one JSON line per unlock: time, git commit, script
 
 # Fixed costs (Rs 20 brokerage cap per MIS order, Rs 15.34 DP per CNC scrip) and market

@@ -138,7 +138,8 @@ def test_battery_yaml_matches_the_preregistered_gates() -> None:
         "random_percentile": g.strategy.random_percentile,
         "n_random_strategies": cfg.random_baseline.n_strategies,
     } == PREREGISTERED_GATES
-    assert cfg.holdout.unlock_scripts == []  # nothing may unlock before Prompt 4
+    # only the final evaluation script (Prompt 4) may unlock
+    assert cfg.holdout.unlock_scripts == ["scripts/run_battery_holdout.py"]
 
 
 def test_battery_settings_validation() -> None:

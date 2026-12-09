@@ -190,13 +190,18 @@ def load_daily(
     thin: frozenset[date],
     *,
     workers: int,
+    end: date | None = None,
+    trade_start: date = BACKTEST_START,
 ) -> DailyContext:
-    um = data.universe(symbols, workers=workers)
-    bars = data.daily_bars(um.symbols, workers=workers)
+    """Daily matrix from the in-sample start to ``end`` (default: the in-sample end; a
+    later end needs the unlocked guard). Trading starts on the first day >= ``trade_start``;
+    earlier rows are indicator and eligibility warm-up."""
+    um = data.universe(symbols, end=end, workers=workers)
+    bars = data.daily_bars(um.symbols, end=end, workers=workers)
     mat, cut = _matrix_from(um, bars)
     pos = {d: i for i, d in enumerate(mat.dates)}
     keys = [s.key for s in cfg.data.indices]
-    ib = data.daily_bars(keys)
+    ib = data.daily_bars(keys, end=end)
     indices: dict[str, Bars] = {}
     t = len(mat.dates)
     for k, b in ib.items():
@@ -205,7 +210,7 @@ def load_daily(
         for a, src in zip(arrs, (b2.open, b2.high, b2.low, b2.close, b2.volume), strict=True):
             a[rows] = src
         indices[k] = Bars(np.array(mat.dates, dtype=object), *arrs)
-    first = next(i for i, d in enumerate(mat.dates) if d >= BACKTEST_START)
+    first = next(i for i, d in enumerate(mat.dates) if d >= trade_start)
     return DailyContext(mat, cut, indices, first, t - 1, thin, um.top_liquid)
 
 
@@ -494,6 +499,7 @@ class StrategyJob:
     post_hoc: bool = False
     weight: float = 1.0  # rough cost, for the ETA
     universe: str = "nifty500"
+    random_curves: bool = False  # keep the median random equity curve (holdout charts)
 
 
 @dataclass
@@ -506,6 +512,7 @@ class TierResult:
     yearly: dict[int, float]
     random: RandomSummary
     reasons: dict[str, int]
+    random_median: FloatArr | None = None  # pointwise median random equity (if requested)
 
 
 @dataclass
@@ -592,12 +599,16 @@ def _daily_tier(  # noqa: PLR0917
     met |= trade_metrics(book, yrs, float(np.mean(eq)), hold=holding_days(book).astype(float))
     met["gross_cagr"] = curve_metrics(geq, dates)["cagr"]
     rng = np.random.default_rng(stable_seed(job.seed, job.name, job.universe, ti))
-    cagrs, dropped, trades = [], 0, []
+    cagrs, dropped, trades, curves = [], 0, [], []
     for _ in range(job.draws if len(book) else 0):
         rb, d = random_daily(book, ctx, costs, rng)
         cagrs.append(_final_cagr(rb, yrs))
         dropped += d
         trades.append(len(rb))
+        if job.random_curves:
+            rc = equity_curve(rb, full, mark=m.close_ff)[rows]
+            rc[0] = capital
+            curves.append(rc)
     return TierResult(
         capital,
         n,
@@ -607,6 +618,7 @@ def _daily_tier(  # noqa: PLR0917
         yearly_returns(eq, dates, capital),
         RandomSummary(tuple(cagrs), dropped, float(np.mean(trades)) if trades else 0.0),
         _reasons(book),
+        np.median(np.vstack(curves), axis=0) if curves else None,
     )
 
 

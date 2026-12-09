@@ -67,8 +67,8 @@ pydantic model). Pre-registration: `docs/PREREGISTRATION.md`. The old
 - Holdout is enforced in code: battery/tournament code reads data ONLY through
   `research/battery/data.py` (`BatteryData`), whose `HoldoutGuard` raises
   `HoldoutLockedError` for any holdout date. `--unlock-holdout` works only for a script
-  listed in `holdout.unlock_scripts` (reserved for the final holdout evaluation, Prompt 4;
-  empty until then) and appends a JSON line (timestamp, git commit, script) to
+  listed in `holdout.unlock_scripts` (only `scripts/run_battery_holdout.py`, the final
+  holdout evaluation, Prompt 4) and appends a JSON line (timestamp, git commit, script) to
   `logs/holdout_unlocks.log`. Never add other scripts to that list, never bypass the layer.
 - Data reads of prices/volumes (and anything derived: returns, indicators, eligibility,
   split flags) go through `BatteryData` only. The sole unguarded accessors are
