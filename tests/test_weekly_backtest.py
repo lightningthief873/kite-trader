@@ -18,9 +18,9 @@ from typing import Any, Literal, cast
 
 import pytest
 
-from kite_trader.backtest.data_loader import HistoryStore
 from kite_trader.broker.base import Broker
 from kite_trader.costs.delivery import round_trip_cost
+from kite_trader.data.history_store import HistoryStore
 from kite_trader.models import Candle, Instrument
 from kite_trader.utils.clock import IST
 from kite_trader.weekly.backtest import (

@@ -14,9 +14,9 @@ import pytest
 from kite_trader.broker.paper_broker import PaperBroker
 from kite_trader.config import Settings
 from kite_trader.data.universe import Universe, UniverseMember
-from kite_trader.engine import Engine
-from kite_trader.execution.journal import TradeJournal
-from kite_trader.execution.trade import Leg, TradeState
+from kite_trader.intraday.engine import Engine
+from kite_trader.intraday.execution.journal import TradeJournal
+from kite_trader.intraday.execution.trade import Leg, TradeState
 from kite_trader.models import Instrument, OrderType, Tick
 from tests.conftest import ist
 from tests.fake_broker import ScriptedBroker, net_qty

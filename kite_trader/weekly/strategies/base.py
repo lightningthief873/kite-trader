@@ -114,9 +114,6 @@ class DecisionView:
         n = r + 1
         return Bars(b.dates[:n], b.open[:n], b.high[:n], b.low[:n], b.close[:n], b.volume[:n])
 
-    def index_row(self) -> int | None:
-        return self.row(INDEX_KEY)
-
 
 class Strategy(Protocol):
     @property

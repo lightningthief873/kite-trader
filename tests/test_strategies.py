@@ -12,17 +12,17 @@ import pytest
 from kite_trader.config import Settings
 from kite_trader.costs.charges import ChargeBreakdown
 from kite_trader.data.daily_stats import DailyStats
-from kite_trader.execution.position_tracker import PnL
-from kite_trader.execution.trade import Leg, Trade, TradeFill, TradeState
+from kite_trader.intraday.execution.position_tracker import PnL
+from kite_trader.intraday.execution.trade import Leg, Trade, TradeFill, TradeState
+from kite_trader.intraday.risk.position_sizer import PositionSizer
+from kite_trader.intraday.risk.risk_manager import RiskManager
+from kite_trader.intraday.scanners.base import ScanResult
+from kite_trader.intraday.strategies.base import StrategyContext
+from kite_trader.intraday.strategies.gap import GapStrategy
+from kite_trader.intraday.strategies.orb import OrbStrategy
+from kite_trader.intraday.strategies.registry import build_strategies
+from kite_trader.intraday.strategies.vwap_reversion import VwapReversionStrategy
 from kite_trader.models import Candle, Side
-from kite_trader.risk.position_sizer import PositionSizer
-from kite_trader.risk.risk_manager import RiskManager
-from kite_trader.scanners.base import ScanResult
-from kite_trader.strategies.base import StrategyContext
-from kite_trader.strategies.gap import GapStrategy
-from kite_trader.strategies.orb import OrbStrategy
-from kite_trader.strategies.registry import build_strategies
-from kite_trader.strategies.vwap_reversion import VwapReversionStrategy
 from tests.conftest import ist
 from tests.fake_broker import ScriptedBroker
 from tests.market import bar, minute, path_candles, state, stats

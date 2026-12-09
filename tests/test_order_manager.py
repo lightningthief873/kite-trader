@@ -10,12 +10,12 @@ from typing import Any
 import pytest
 
 from kite_trader.config import Settings
-from kite_trader.execution.journal import TradeJournal
-from kite_trader.execution.order_manager import OrderManager
-from kite_trader.execution.position_tracker import PositionTracker
-from kite_trader.execution.trade import Leg, TradeState
+from kite_trader.intraday.execution.journal import TradeJournal
+from kite_trader.intraday.execution.order_manager import OrderManager
+from kite_trader.intraday.execution.position_tracker import PositionTracker
+from kite_trader.intraday.execution.trade import Leg, TradeState
+from kite_trader.intraday.risk.risk_manager import RiskManager
 from kite_trader.models import Order, OrderStatus, OrderType, Product, Side, Signal, TradePlan
-from kite_trader.risk.risk_manager import RiskManager
 from tests.conftest import ist
 from tests.fake_broker import ScriptedBroker, net_qty
 

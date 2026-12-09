@@ -10,7 +10,7 @@ Reuses the intraday infrastructure rather than copying it:
 * logging: ``utils.logging_setup`` (JSON lines);
 * journal: same SQLite pattern as ``execution.journal``, at ``weekly.journal_db``;
 * holidays: the same ``data/static/nse_holidays_*.csv`` files;
-* history: ``backtest.data_loader.HistoryStore`` (daily + minute Parquet cache).
+* history: ``data.history_store.HistoryStore`` (daily + minute Parquet cache).
 
 Note: ``models.Product.CNC`` is marked read-only for the intraday track; order code for
 this track must deliberately allow CNC, and only here.

@@ -36,8 +36,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from kite_trader.backtest.data_loader import HistoryStore  # noqa: E402
 from kite_trader.config import resolve_path  # noqa: E402
+from kite_trader.data.history_store import HistoryStore  # noqa: E402
 from kite_trader.data.universe import load_constituents  # noqa: E402
 from kite_trader.utils.clock import now_ist  # noqa: E402
 from kite_trader.weekly.backtest import BacktestResult, WeeklyBacktester, excluded_weeks  # noqa: E402

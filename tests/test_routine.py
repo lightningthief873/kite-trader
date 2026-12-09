@@ -11,10 +11,10 @@ import pytest
 
 from kite_trader.config import ConfigError, Settings, load_holidays_csv
 from kite_trader.costs.charges import ChargeBreakdown
-from kite_trader.execution.journal import TradeJournal
-from kite_trader.execution.trade import Leg, Trade, TradeFill, TradeState
+from kite_trader.intraday.execution.journal import TradeJournal
+from kite_trader.intraday.execution.trade import Leg, Trade, TradeFill, TradeState
+from kite_trader.intraday.review import build_review, format_review, session_days
 from kite_trader.models import Side
-from kite_trader.review import build_review, format_review, session_days
 from kite_trader.utils.clock import IST
 from tests.test_order_manager import make_plan
 

@@ -2,7 +2,7 @@
 # Project: kite-trader
 
 Personal equity trading system for Zerodha (Kite Connect), my own money only.
-OS: Windows 11. Language: Python 3.14. Package manager: pip + venv (`python -m venv .venv`).
+OS: Windows 11. Language: Python 3.12+ (developed on 3.14). Package manager: pip + venv (`python -m venv .venv`).
 
 Three tracks share the infrastructure (auth, broker, rate limiter, logging, journal,
 holidays, costs). Each track's hard rules apply only to that track.
@@ -13,6 +13,14 @@ holidays, costs). Each track's hard rules apply only to that track.
   out-of-sample (results in `journal/weekly_robustness/`). See "Weekly track" below.
 - Battery research track: research finished, holdout SPENT (unlocked once, 2026-12-09):
   no clean edge (results in `docs/BATTERY_RESULTS.md`). See "Battery research track" below.
+
+Layout: shared core in `kite_trader/` (auth, broker, costs, config, data, utils); intraday
+code in `kite_trader/intraday/`; weekly in `kite_trader/weekly/`; research (event study,
+battery) in `kite_trader/research/`. Tasks: `Makefile` / `make.ps1` (`make demo` runs the
+battery offline on synthetic data from `scripts/make_demo_data.py`, configs
+`config/*.demo.yaml`). Tool config lives in `pyproject.toml`; pinned deps in
+`requirements*.txt`. Overview docs: `README.md`, `docs/RESEARCH_LOG.md`,
+`docs/METHODOLOGY.md`, `docs/USAGE.md`.
 
 ## Trading constraints: intraday track (hard rules)
 
@@ -61,7 +69,7 @@ from `settings.yaml`). Charges: `kite_trader/costs/delivery.py`.
 Compares classic technical rules, quant factor strategies, NIFTY and random entries under
 one cost model. Code: `kite_trader/research/battery/`. Config: `config/battery.yaml` (own
 pydantic model). Pre-registration: `docs/PREREGISTRATION.md`. The old
-`research/event_study.py` stays working; generalise shared code, do not duplicate it.
+`kite_trader/research/event_study.py` stays working; generalise shared code, do not duplicate it.
 
 - Periods: daily in-sample 2010-01-01 .. 2024-12-31, HOLDOUT 2025-01-01 .. latest.
   Intraday in-sample = all but the last 9 months of minute data, HOLDOUT = last 9 months.

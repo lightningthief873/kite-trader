@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-from kite_trader.backtest.data_loader import months
+from kite_trader.data.history_store import months
 from kite_trader.weekly.data import Bars
 
 _PRICES = ["open", "high", "low", "close"]

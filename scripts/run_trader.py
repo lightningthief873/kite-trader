@@ -23,8 +23,8 @@ from kite_trader.broker.base import Broker, BrokerError  # noqa: E402
 from kite_trader.broker.factory import create_broker  # noqa: E402
 from kite_trader.config import ConfigError, Mode, Settings, load_settings, resolve_path  # noqa: E402
 from kite_trader.data.universe import prepare_universe  # noqa: E402
-from kite_trader.engine import Engine  # noqa: E402
-from kite_trader.execution.eod_report import format_eod  # noqa: E402
+from kite_trader.intraday.engine import Engine  # noqa: E402
+from kite_trader.intraday.execution.eod_report import format_eod  # noqa: E402
 from kite_trader.utils.clock import is_trading_day, now_ist  # noqa: E402
 from kite_trader.utils.logging_setup import setup_logging  # noqa: E402
 

@@ -17,8 +17,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from kite_trader.config import ConfigError, load_settings, resolve_path  # noqa: E402
-from kite_trader.execution.journal import TradeJournal  # noqa: E402
-from kite_trader.review import build_review, format_review, session_days  # noqa: E402
+from kite_trader.intraday.execution.journal import TradeJournal  # noqa: E402
+from kite_trader.intraday.review import build_review, format_review, session_days  # noqa: E402
 from kite_trader.utils.clock import now_ist  # noqa: E402
 
 

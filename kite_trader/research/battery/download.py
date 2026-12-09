@@ -23,14 +23,14 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
-from kite_trader.backtest.data_loader import (
+from kite_trader.broker.base import Broker, BrokerError
+from kite_trader.data.history_store import (
     MAX_DAYS_PER_REQUEST,
     HistoryStore,
     date_chunks,
     month_file_complete,
     months,
 )
-from kite_trader.broker.base import Broker, BrokerError
 from kite_trader.models import Instrument
 from kite_trader.research.battery.config import IndexSpec
 from kite_trader.research.battery.holdout import months_before

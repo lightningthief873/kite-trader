@@ -1,7 +1,7 @@
 """Daily history for the weekly track, plus the 1-minute cache for intraday ordering.
 
 Layout: ``data.daily_dir`` (default data/history/daily/)
-    <SYMBOL>.parquet     daily candles (same Parquet format as backtest.data_loader)
+    <SYMBOL>.parquet     daily candles (same Parquet format as data.history_store)
     instruments.csv      tokens + tick sizes of what was downloaded
 
 Download (``DailyDownloader``): current NIFTY 200 constituents + the NIFTY 50 index, from
@@ -46,8 +46,8 @@ from typing import NamedTuple
 import numpy as np
 import numpy.typing as npt
 
-from kite_trader.backtest.data_loader import MAX_DAYS_PER_REQUEST, HistoryStore, date_chunks
 from kite_trader.broker.base import Broker, BrokerError
+from kite_trader.data.history_store import MAX_DAYS_PER_REQUEST, HistoryStore, date_chunks
 from kite_trader.models import Candle, Instrument
 from kite_trader.utils.clock import IST, now_ist, to_ist
 from kite_trader.utils.ticks import DEFAULT_TICK
@@ -392,7 +392,3 @@ class MinuteSource:
 def trading_dates(panel: DailyPanel) -> list[date]:
     """The master calendar: every date NIFTY 50 has a daily candle."""
     return list(panel.index.dates)
-
-
-def index_by_date(bars: Bars) -> Mapping[date, int]:
-    return {d: i for i, d in enumerate(bars.dates)}

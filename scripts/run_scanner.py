@@ -32,8 +32,8 @@ from kite_trader.broker.kite_broker import KiteBroker  # noqa: E402
 from kite_trader.config import ConfigError, load_settings, resolve_path  # noqa: E402
 from kite_trader.data.candle_builder import CandleBuilder  # noqa: E402
 from kite_trader.data.universe import prepare_universe  # noqa: E402
-from kite_trader.scanners.registry import build_scanners  # noqa: E402
-from kite_trader.scanners.report import format_table, save_scan  # noqa: E402
+from kite_trader.intraday.scanners.registry import build_scanners  # noqa: E402
+from kite_trader.intraday.scanners.report import format_table, save_scan  # noqa: E402
 from kite_trader.utils.clock import IST, is_trading_day, now_ist  # noqa: E402
 from kite_trader.utils.logging_setup import setup_logging  # noqa: E402
 

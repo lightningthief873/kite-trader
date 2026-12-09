@@ -13,11 +13,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from kite_trader.backtest.data_loader import HistoryStore
 from kite_trader.config import ChargeRates
 from kite_trader.costs.delivery import DeliveryChargeRates
 from kite_trader.costs.products import round_trip
 from kite_trader.costs.slippage import SlippageModel, SlippageSettings, median_traded_value
+from kite_trader.data.history_store import HistoryStore
 from kite_trader.models import Candle
 from kite_trader.research.battery.config import (
     PREREGISTERED_GATES,

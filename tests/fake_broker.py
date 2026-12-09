@@ -76,13 +76,6 @@ class ScriptedBroker(Broker):
         o.status_message = msg
         self._emit(o)
 
-    def by_type(self, order_type: OrderType, *, open_only: bool = True) -> list[Order]:
-        return [
-            o
-            for o in self.orders.values()
-            if o.order_type is order_type and (o.status.is_open or not open_only)
-        ]
-
     # ---- Broker interface ---------------------------------------------------
     def place_order(self, request: OrderRequest) -> str:
         if self.reject_next > 0:

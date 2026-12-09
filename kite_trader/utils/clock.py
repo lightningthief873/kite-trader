@@ -32,10 +32,6 @@ def to_ist(dt: datetime) -> datetime:
     return dt.astimezone(IST)
 
 
-def today_ist() -> date:
-    return now_ist().date()
-
-
 def is_trading_day(d: date, holidays: Iterable[date] = ()) -> bool:
     return d.weekday() < 5 and d not in set(holidays)
 

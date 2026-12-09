@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from kite_trader.backtest.data_loader import HistoryStore  # noqa: E402
 from kite_trader.config import ConfigError, load_settings, resolve_path  # noqa: E402
+from kite_trader.data.history_store import HistoryStore  # noqa: E402
 from kite_trader.data.instruments import latest_cached_dump  # noqa: E402
 from kite_trader.models import Instrument  # noqa: E402
 from kite_trader.research.battery import layer1 as l1  # noqa: E402

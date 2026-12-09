@@ -31,15 +31,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from kite_trader.auth.token_store import TokenError, TokenStore  # noqa: E402
-from kite_trader.backtest.data_loader import HistoryDownloader, HistoryStore  # noqa: E402
 from kite_trader.broker.base import BrokerError  # noqa: E402
 from kite_trader.broker.kite_broker import KiteBroker  # noqa: E402
 from kite_trader.config import ConfigError, Settings, load_settings, resolve_path  # noqa: E402
+from kite_trader.data.history_store import HistoryDownloader, HistoryStore  # noqa: E402
 from kite_trader.data.instruments import InstrumentStore  # noqa: E402
 from kite_trader.data.universe import load_constituents, select_instruments  # noqa: E402
 from kite_trader.models import Instrument  # noqa: E402
-from kite_trader.utils.clock import now_ist  # noqa: E402
-from research.event_study import (  # noqa: E402
+from kite_trader.research.event_study import (  # noqa: E402
     NiftyConfig,
     StudyInputs,
     format_report,
@@ -52,6 +51,7 @@ from research.event_study import (  # noqa: E402
     summarize,
     write_outputs,
 )
+from kite_trader.utils.clock import now_ist  # noqa: E402
 
 
 def history_start(years: int, today: date) -> date:

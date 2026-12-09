@@ -42,8 +42,8 @@ if str(ROOT) not in sys.path:
 
 import polars as pl  # noqa: E402
 
-from kite_trader.backtest.data_loader import HistoryStore  # noqa: E402
 from kite_trader.config import ConfigError, load_settings, resolve_path  # noqa: E402
+from kite_trader.data.history_store import HistoryStore  # noqa: E402
 from kite_trader.data.instruments import latest_cached_dump  # noqa: E402
 from kite_trader.models import Instrument  # noqa: E402
 from kite_trader.research.battery import holdout_eval as he  # noqa: E402

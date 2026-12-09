@@ -12,12 +12,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from kite_trader.backtest.data_loader import HistoryStore
 from kite_trader.config import ConfigError, StrategyConfig, UniverseSettings, load_settings
+from kite_trader.data.history_store import HistoryStore
 from kite_trader.data.indicators import vwap_bands
 from kite_trader.models import Candle
-from kite_trader.utils.clock import IST
-from research.event_study import (
+from kite_trader.research.event_study import (
     LONG,
     NIFTY_DOWN,
     NIFTY_NA,
@@ -58,6 +57,7 @@ from research.event_study import (
     vwap_and_std,
     write_outputs,
 )
+from kite_trader.utils.clock import IST
 
 DAY = date(2026, 11, 30)  # Monday
 T = Times(session_open=555, or_end=570, win_start=570, win_end=615)  # 09:15 / 09:30 / 10:15

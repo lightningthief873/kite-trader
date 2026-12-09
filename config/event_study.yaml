@@ -20,7 +20,7 @@ nifty:
   reference: prev_close        # NIFTY at 09:30 vs prev_close | open
 
 # Kinds: orb_breakout | vwap_stretch | gap_go | gap_fill | opening_drive | rs_vwap_pullback
-# (see research/event_study.py).
+# (see kite_trader/research/event_study.py).
 # inherit: <strategy> takes defaults from strategies.<strategy> in settings.yaml, so the
 # baselines follow the live config. Keys under params override them.
 # max_per_day: occurrences per symbol per day (1 = first trigger only, like the live code).

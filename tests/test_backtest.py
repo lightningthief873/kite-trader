@@ -10,7 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from kite_trader.backtest.data_loader import (
+from kite_trader.config import Settings
+from kite_trader.data.history_store import (
     MAX_DAYS_PER_REQUEST,
     DayIndex,
     HistoryDownloader,
@@ -19,7 +20,7 @@ from kite_trader.backtest.data_loader import (
     months,
     trading_days_back,
 )
-from kite_trader.backtest.engine import (
+from kite_trader.intraday.backtest.engine import (
     BacktestResult,
     BacktestRunner,
     DayResult,
@@ -28,15 +29,14 @@ from kite_trader.backtest.engine import (
     stop_first_order,
     tick_path,
 )
-from kite_trader.backtest.report import (
+from kite_trader.intraday.backtest.report import (
     compute_metrics,
     max_drawdown,
     plot_equity,
     summarize,
     write_csvs,
 )
-from kite_trader.backtest.walk_forward import expand_grid, judge, split_days, walk_forward
-from kite_trader.config import Settings
+from kite_trader.intraday.backtest.walk_forward import expand_grid, judge, split_days, walk_forward
 from kite_trader.models import Candle, Instrument
 from kite_trader.utils.clock import IST
 from tests.test_paper_broker import FakeData

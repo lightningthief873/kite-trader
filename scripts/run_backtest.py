@@ -27,25 +27,25 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from kite_trader.auth.token_store import TokenError, TokenStore  # noqa: E402
-from kite_trader.backtest.data_loader import (  # noqa: E402
+from kite_trader.broker.base import BrokerError  # noqa: E402
+from kite_trader.broker.kite_broker import KiteBroker  # noqa: E402
+from kite_trader.config import ConfigError, Settings, load_settings, resolve_path  # noqa: E402
+from kite_trader.data.history_store import (  # noqa: E402
     HistoryDownloader,
     HistoryStore,
     trading_days_back,
     trading_days_between,
 )
-from kite_trader.backtest.engine import BacktestRunner  # noqa: E402
-from kite_trader.backtest.report import (  # noqa: E402
+from kite_trader.data.instruments import InstrumentStore  # noqa: E402
+from kite_trader.data.universe import load_constituents, select_instruments  # noqa: E402
+from kite_trader.intraday.backtest.engine import BacktestRunner  # noqa: E402
+from kite_trader.intraday.backtest.report import (  # noqa: E402
     format_summary,
     plot_equity,
     summarize,
     write_csvs,
 )
-from kite_trader.backtest.walk_forward import format_walk_forward, walk_forward  # noqa: E402
-from kite_trader.broker.base import BrokerError  # noqa: E402
-from kite_trader.broker.kite_broker import KiteBroker  # noqa: E402
-from kite_trader.config import ConfigError, Settings, load_settings, resolve_path  # noqa: E402
-from kite_trader.data.instruments import InstrumentStore  # noqa: E402
-from kite_trader.data.universe import load_constituents, select_instruments  # noqa: E402
+from kite_trader.intraday.backtest.walk_forward import format_walk_forward, walk_forward  # noqa: E402
 from kite_trader.utils.clock import now_ist  # noqa: E402
 
 
@@ -114,12 +114,12 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0911, PLR0915 - line
     )
     if not args.verbose:  # per-trade engine chatter (kills, exits) belongs in -v output
         for name in (
-            "kite_trader.risk",
-            "kite_trader.execution",
-            "kite_trader.engine",
+            "kite_trader.intraday.risk",
+            "kite_trader.intraday.execution",
+            "kite_trader.intraday.engine",
             "kite_trader.broker",
-            "kite_trader.strategies",
-            "kite_trader.scanners",
+            "kite_trader.intraday.strategies",
+            "kite_trader.intraday.scanners",
         ):
             logging.getLogger(name).setLevel(logging.ERROR)
     try:

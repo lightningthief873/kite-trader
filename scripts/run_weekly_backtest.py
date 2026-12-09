@@ -42,10 +42,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from kite_trader.auth.token_store import TokenError, TokenStore  # noqa: E402
-from kite_trader.backtest.data_loader import HistoryStore  # noqa: E402
 from kite_trader.broker.base import BrokerError  # noqa: E402
 from kite_trader.broker.kite_broker import KiteBroker  # noqa: E402
 from kite_trader.config import ConfigError, load_settings, resolve_path  # noqa: E402
+from kite_trader.data.history_store import HistoryStore  # noqa: E402
 from kite_trader.data.instruments import InstrumentStore  # noqa: E402
 from kite_trader.data.universe import load_constituents, select_instruments  # noqa: E402
 from kite_trader.models import Instrument  # noqa: E402

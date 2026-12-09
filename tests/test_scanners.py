@@ -12,12 +12,12 @@ import pytest
 from kite_trader.config import ConfigError, Settings, StrategyConfig
 from kite_trader.data.candle_builder import LiveState, SymbolState
 from kite_trader.data.indicators import candles_to_frame, vwap_bands
+from kite_trader.intraday.scanners import registry
+from kite_trader.intraday.scanners.base import Candidate, Scanner, planned_quantity
+from kite_trader.intraday.scanners.gap_scanner import GapScanner
+from kite_trader.intraday.scanners.orb_scanner import OrbScanner
+from kite_trader.intraday.scanners.vwap_reversion_scanner import VwapReversionScanner, vwap_stop
 from kite_trader.models import Candle, Side
-from kite_trader.scanners import registry
-from kite_trader.scanners.base import Candidate, Scanner, planned_quantity
-from kite_trader.scanners.gap_scanner import GapScanner
-from kite_trader.scanners.orb_scanner import OrbScanner
-from kite_trader.scanners.vwap_reversion_scanner import VwapReversionScanner, vwap_stop
 from kite_trader.utils.ticks import Rounding, round_to_tick
 from tests.market import bar, live, path_candles, state, stats
 

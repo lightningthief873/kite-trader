@@ -14,13 +14,13 @@ import numpy as np
 import polars as pl
 import pytest
 
-from kite_trader.backtest.data_loader import (
+from kite_trader.broker.base import BrokerError
+from kite_trader.costs.slippage import SlippageModel, SlippageSettings
+from kite_trader.data.history_store import (
     MAX_DAYS_PER_REQUEST,
     HistoryStore,
     month_file_complete,
 )
-from kite_trader.broker.base import BrokerError
-from kite_trader.costs.slippage import SlippageModel, SlippageSettings
 from kite_trader.models import Candle, Instrument
 from kite_trader.research.battery import fastio
 from kite_trader.research.battery.config import (

@@ -25,10 +25,9 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-import numpy as np
 import polars as pl
 
-from kite_trader.backtest.data_loader import HistoryStore
+from kite_trader.data.history_store import HistoryStore
 from kite_trader.models import Candle
 from kite_trader.research.battery import fastio
 from kite_trader.research.battery.config import BatterySettings
@@ -42,11 +41,6 @@ from kite_trader.research.battery.universe import (
 )
 from kite_trader.utils.clock import to_ist
 from kite_trader.weekly.data import Bars, DailyPanel, DailyStore, index_gaps
-
-
-def slice_bars(b: Bars, start: date, end: date) -> Bars:
-    keep = np.array([start <= d <= end for d in b.dates], dtype=bool)
-    return Bars(*(a[keep] for a in b))
 
 
 def latest_minute_overall(store: HistoryStore, symbols: Iterable[str]) -> date | None:

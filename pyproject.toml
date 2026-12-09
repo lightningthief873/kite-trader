@@ -1,8 +1,40 @@
 [project]
 name = "kite-trader"
-version = "0.1.0"
-description = "Personal intraday equity trading system for Zerodha Kite Connect"
+version = "1.0.0"
+description = "Pre-registered test of 27 technical rules and 4 factor strategies on NSE stocks with realistic Zerodha costs"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.12"
+# Pinned to the versions the research ran on. requirements*.txt mirror these lists.
+dependencies = [
+    "kiteconnect==5.2.2",
+    "pandas==3.1.2",
+    "numpy==2.5.5",
+    "PyYAML==6.0.4",
+    "python-dotenv==1.2.4",
+    "pydantic==2.14.4",
+    "tzdata==2026.6",
+    "pyarrow==26.0.1",
+    "matplotlib==3.11.2",
+    "polars==2.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "types-PyYAML==6.0.12.20261122",
+    "types-requests==2.33.0.20261030",
+    "pandas-stubs==3.1.2.261202",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["kite_trader*"]
 
 [tool.ruff]
 line-length = 100

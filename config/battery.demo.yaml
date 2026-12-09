@@ -1,0 +1,94 @@
+# DEMO config: the battery on synthetic data (scripts/make_demo_data.py), no Kite account.
+# Identical to config/battery.yaml except the data paths, the indices and the output dir.
+# Battery research track: classic technical rules, quant factor strategies, NIFTY and
+# random entries under one cost model. Rules: CLAUDE.md ("Battery research track").
+# Pass gates are pre-registered in docs/PREREGISTRATION.md: changing them afterwards makes
+# every later result post-hoc. Money values are parsed as exact Decimals.
+
+periods:
+  daily:
+    in_sample_start: "2010-01-01"
+    in_sample_end: "2024-12-31"
+    holdout_start: "2025-01-01"   # .. latest daily data
+  intraday:
+    holdout_months: 9             # the last 9 months of minute data; the rest is in-sample
+
+holdout:
+  # Scripts allowed to run with --unlock-holdout (project-relative): ONLY the final
+  # holdout-evaluation script (Prompt 4). Never add another; everything else is refused.
+  unlock_scripts: [scripts/run_battery_holdout.py]
+  audit_log: logs/holdout_unlocks.log   # one JSON line per unlock: time, git commit, script
+
+# Fixed costs (Rs 20 brokerage cap per MIS order, Rs 15.34 DP per CNC scrip) and market
+# impact scale very differently with size, hence the tiers.
+capital_tiers:
+  - {capital: 10000,   max_positions: 3}
+  - {capital: 100000,  max_positions: 10}
+  - {capital: 500000,  max_positions: 20}
+  - {capital: 2500000, max_positions: 30}
+
+# Slippage per order = half-spread (by liquidity tier) + impact.
+slippage:
+  median_window_days: 60          # liquidity = 60-day median daily traded value (close x volume)
+  tiers:                          # most liquid first; Rs/day minimum -> half-spread %
+    - {min_median_traded_value: 2000000000, half_spread_pct: 0.02}   # >= Rs 200 cr/day
+    - {min_median_traded_value: 500000000,  half_spread_pct: 0.05}   # >= Rs 50 cr/day
+    - {min_median_traded_value: 100000000,  half_spread_pct: 0.10}   # >= Rs 10 cr/day
+    - {min_median_traded_value: 0,          half_spread_pct: 0.20}   # below Rs 10 cr/day
+  # impact (fraction of price) = impact_k * sqrt(order value / median daily traded value)
+  # k = 0.1: 0.01% of the day's value -> 0.10%; 0.1% -> 0.32%; 1% -> 1.0%; 2% -> 1.41%
+  impact_k: 0.1
+  max_adv_fraction: 0.02          # orders above 2% of median daily traded value are skipped
+
+benchmark:                        # strategy-level gates compare against NIFTY 500
+  symbol: "NIFTY 500"
+  instrument_token: 268041        # verify against the Kite instrument dump
+
+random_baseline:
+  n_strategies: 200               # same trade count and holding periods as the strategy
+  seed: 20261206
+
+gates:                            # must match docs/PREREGISTRATION.md
+  signal:
+    fdr_alpha: 0.05               # Benjamini-Hochberg across ALL rule x horizon x timeframe
+    min_positive_period_pct: 60   # % of calendar years (daily) / months (intraday) net > 0
+  strategy:
+    min_excess_cagr_pct: 2        # vs NIFTY 500, after all costs
+    random_percentile: 95         # must beat the 95th percentile of the random strategies
+
+data:
+  constituents_csv: data/fixtures/demo_constituents.csv
+  series: [EQ, BE]                # REIT units (series RR) are not stocks: excluded
+  daily_dir: data/fixtures/daily
+  history_dir: data/fixtures/history   # no minute data in the demo
+  history_start: "2010-01-01"     # or the listing date, whichever is later
+  minute_months: 24               # 1-minute history to fetch (Kite went back >= 2 years)
+  calendar_index: "NIFTY 500"     # master trading calendar and split-detector reference
+  # Benchmarks. Kite index data is PRICE-ONLY (no dividends); the strategies are
+  # price-only too, so comparisons are like for like. Factor indices are used if present
+  # in the instrument dump (matched by pattern on the normalised symbol / name).
+  indices:
+    - {key: "NIFTY 50",  instrument_token: 256265, patterns: ["^NIFTY50$"]}
+    - {key: "NIFTY 500", instrument_token: 268041, patterns: ["^NIFTY500$"]}
+  universe:                       # point-in-time eligibility on each date
+    min_history_days: 252         # trading days of history through that date
+    min_price: 20                 # close >= Rs 20
+    split_gap_pct: 30             # overnight move differing from NIFTY 500's by > 30% = flag
+    split_lookback_days: 252      # ineligible for 252 trading days from a flag
+    top_liquid_n: 200             # less-biased subset: top 200 by 60-day median traded value
+    # Data cleaning (pre-results amendment 2, docs/PREREGISTRATION.md):
+    trim_gap_days: 20             # keep only the last contiguous daily segment: drop all
+                                  # bars before the latest gap of >= 20 missing trading days
+                                  # (vs the calendar index); removes pre-listing junk
+    exclude:                      # broken series, left out of the universe entirely
+      PRIVISCL: "repeated alternating +100% / -50% overnight moves (broken series)"
+  workers: 0                      # processes for per-symbol work (0 = CPU count)
+
+intraday:
+  # Pre-results amendment (docs/PREREGISTRATION.md): from 2026-08-03 NSE runs a Closing
+  # Auction Session for F&O stocks, so their continuous trading ends 15:15 (15:30 for
+  # non-F&O stocks). Every intraday exit and forward-return horizon ends at 15:10 for ALL
+  # stocks; a day whose data ends earlier exits on its last continuous bar (from the data).
+  exit_cutoff: "15:10"
+
+output_dir: journal/demo
