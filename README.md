@@ -8,7 +8,7 @@ only. `CLAUDE.md` holds the hard trading rules. Three tracks share the infrastru
 |---|---|---|---|---|
 | Intraday | MIS, flat by 10:30 | `kite_trader/` (engine, scanners, strategies) | `config/settings.yaml` | Research finished: **no setup beat costs** over 2 years (tag `intraday-research-v1`) |
 | Weekly | CNC delivery, flat every week | `kite_trader/weekly/` | `config/weekly.yaml` | Research done: **no strategy reaches Rs 100/week out-of-sample**; all three lose money after charges |
-| Battery | research only (no orders) | `kite_trader/research/battery/` | `config/battery.yaml` | Pre-registered (`docs/PREREGISTRATION.md`, commit "pre-registration" + 15:10 amendment); Layer 1 + Layer 2 in-sample results; holdout untouched |
+| Battery | research finished (no orders) | `kite_trader/research/battery/` | `config/battery.yaml` | Done: final results in `docs/BATTERY_RESULTS.md`. No clean edge: momentum 12-1 passes the pre-registered gates on today's NIFTY 500 but not on the Dec-2024 list. Holdout spent (unlocked once, 2026-12-09) |
 
 Nothing here trades real money unless `mode: LIVE` is set in `config/settings.yaml`
 **and** `--live` is passed on the command line (and `LIVE` is typed at the prompt). The
@@ -25,7 +25,7 @@ weekly track has no live order path at all yet: it is backtest/research only.
   [daily paper routine](#daily-paper-routine-task-scheduler), [weekly review](#weekly-review-and-going-live)
 - Weekly track: [overview](#weekly-track-cnc-flat-every-week), [download](#1-download-daily-history),
   [backtest](#2-backtest), [robustness](#3-robustness-study), [results so far](#weekly-research-results-2026-12-06)
-- Battery track: [data pipeline](#battery-research-track-data-pipeline)
+- Battery track: [data pipeline](#battery-research-track-data-pipeline), [final holdout evaluation](#battery-final-holdout-evaluation)
 - [Risks](#risks-read-before-using-real-money)
 - [Development](#development)
 
@@ -554,6 +554,32 @@ First in-sample run (2026-12-09, `layer2_20261209_001206`):
   momentum_12_1 nets 33-44% CAGR vs NIFTY 500's 11.4%, also on the top-200 subset (28-37%).
 - **These rows are not a pass.** They are in-sample, survivorship-biased (today's NIFTY 500
   is full of past momentum winners), and gate (e) is still pending.
+
+## Battery final holdout evaluation
+
+```powershell
+.venv\Scripts\python scripts\run_battery_holdout.py --dry-run-in-sample   # code check, holdout locked
+.venv\Scripts\python scripts\run_battery_holdout.py --unlock-holdout      # DONE 2026-12-09, do not rerun
+```
+
+What the script does:
+- Reads the survivors from the newest Layer 1 (`passes`) and Layer 2 (`pass_a_to_d`)
+  results files.
+- Runs each survivor once on 2025-01-01 .. latest with the unchanged tournament code,
+  together with its 200 random strategies and every benchmark index.
+- Repeats the run on the NIFTY 500 as it stood on 2024-12-31 (amendment 3).
+- Writes `docs/battery_results/` and the unlock record.
+
+The full write-up is in **[docs/BATTERY_RESULTS.md](docs/BATTERY_RESULTS.md)**.
+
+**Verdict:** nothing has a clean edge.
+- Classic TA and the event proxy lose after costs.
+- 12-1 momentum passes all five pre-registered gates on today's NIFTY 500.
+- On the list fixed at the holdout start, 12-1 momentum is roughly the index (holdout
+  excess -15.7 to +2.1 points/yr), so most of the holdout win is survivorship.
+
+**The holdout is spent.** Any further idea or tuning needs fresh data, which means forward
+paper trading.
 
 ## Risks (read before using real money)
 

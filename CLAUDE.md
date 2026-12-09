@@ -11,7 +11,8 @@ holidays, costs). Each track's hard rules apply only to that track.
   (event study, tag `intraday-research-v1`, results in `journal/event_studies/`).
 - Weekly track (CNC): research finished, no strategy reaches Rs 100/week net
   out-of-sample (results in `journal/weekly_robustness/`). See "Weekly track" below.
-- Battery research track: research only (no orders). See "Battery research track" below.
+- Battery research track: research finished, holdout SPENT (unlocked once, 2026-12-09):
+  no clean edge (results in `docs/BATTERY_RESULTS.md`). See "Battery research track" below.
 
 ## Trading constraints: intraday track (hard rules)
 
@@ -113,6 +114,9 @@ pydantic model). Pre-registration: `docs/PREREGISTRATION.md`. The old
   ALONGSIDE the pre-registered universe, never instead. Members missing from today's Kite
   dump are ISIN-matched renames or listed gaps. The final holdout report shows, per
   survivor, excess vs NIFTY 500 AND vs Nifty200 Momentum 30; neither comparison is a gate.
+- Final evaluation: `scripts/run_battery_holdout.py` (survivors read from the results
+  files, run once). It ran on 2026-12-09 and the holdout is now SPENT: never rerun it, never
+  tune on 2025+ data. Any new idea or parameter change needs fresh data (forward paper trading).
 - Pre-registration is committed BEFORE any results: rule list, strategy list (textbook
   parameters, no tuning in Layer 1) and the pass gates below. Anything added after that
   commit is labelled "post-hoc".

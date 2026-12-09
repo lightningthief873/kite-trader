@@ -1,0 +1,7 @@
+{
+  "ts": "2026-12-09T11:46:06+05:30",
+  "event": "holdout_unlocked",
+  "git_commit": "674969aa23a2369d5712da6015068c211791fc3c",
+  "script": "scripts/run_battery_holdout.py",
+  "reason": "final holdout evaluation"
+}
